@@ -1,0 +1,6 @@
+{
+  "name": "Premium Streetwear Store",
+  "description": "A modern, premium multi-vendor clothing marketplace with a Gen Z inspired minimalist UI/UX design, enabling independent streetwear labels to manage drops, track inventory, and ship orders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
