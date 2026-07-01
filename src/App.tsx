@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShoppingBag, Heart, X, Trash2, User, Sparkles, Plus, Minus, ArrowRight, ShieldCheck, Ticket, Building, ChevronRight, Lock, CreditCard, LogOut, LogIn, Mail, Phone, ChevronLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Helmet } from 'react-helmet-async';
+import { Analytics } from '@vercel/analytics/react';
 import { auth, googleAuthProvider } from './lib/firebase.ts';
 import { signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
 
@@ -2275,6 +2276,9 @@ export default function App() {
         orders={orders}
         prefilledOrderId={trackerOrderId}
       />
+
+      {/* Vercel Web Analytics */}
+      <Analytics />
 
     </div>
   );
