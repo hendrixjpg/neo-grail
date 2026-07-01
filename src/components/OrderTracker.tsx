@@ -221,7 +221,7 @@ export default function OrderTracker({
                       </div>
                       <div>
                         <span className="text-[9px] font-mono text-gray-400 uppercase tracking-wider block">Drop Total</span>
-                        <span className="font-sans font-bold text-black mt-0.5 block">${trackedOrder.total.toFixed(2)}</span>
+                        <span className="font-sans font-bold text-black mt-0.5 block">GH₵{trackedOrder.total.toFixed(2)}</span>
                       </div>
                       <div>
                         <span className="text-[9px] font-mono text-gray-400 uppercase tracking-wider block">Carrier Partner</span>
@@ -284,7 +284,7 @@ export default function OrderTracker({
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                <span className="text-xs font-mono font-bold text-black">${item.product.price}</span>
+                                <span className="text-xs font-mono font-bold text-black">GH₵{item.product.price}</span>
                               </div>
                             </div>
 

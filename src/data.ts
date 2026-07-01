@@ -32,7 +32,9 @@ export const SAMPLE_REVIEWS: Review[] = [
   }
 ];
 
-export const PRODUCTS: Product[] = [
+export const PRODUCTS: Product[] = [];
+
+export const SEED_PRODUCTS: Product[] = [
   {
     id: "cyber-hoodie",
     name: "CYBERPUNK SLATE REFLECTIVE HOODIE",

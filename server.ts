@@ -263,6 +263,119 @@ async function startServer() {
     }
   });
 
+  // --- Paystack Payments ---
+  app.post('/api/paystack/initialize', async (req, res) => {
+    try {
+      const { amount, email, orderId } = req.body;
+      if (!amount || !email) {
+        return res.status(400).json({ error: 'Missing amount or email for Paystack initialization' });
+      }
+
+      const paystackKey = process.env.PAYSTACK_SECRET_KEY;
+      const amountInPesewas = Math.round(amount * 100); // 1 GHS = 100 Pesewas (same subunit logic)
+
+      if (!paystackKey || paystackKey.startsWith('sk_test_paystack_dummy')) {
+        console.warn('Paystack Secret Key is missing or dummy. Using sandbox simulation...');
+        const mockReference = `pstk_sim_${Math.floor(100000 + Math.random() * 900000)}`;
+        return res.json({
+          success: true,
+          authorizationUrl: `#/paystack-sandbox-simulation?ref=${mockReference}&amt=${amount}&email=${encodeURIComponent(email)}&ord=${orderId || ''}`,
+          reference: mockReference,
+          accessCode: `access_code_sim_${Math.floor(Math.random() * 1000000)}`,
+          isSandbox: true,
+          currency: 'GHS',
+          amountInGHS: amount
+        });
+      }
+
+      // Real Paystack API call
+      const response = await fetch('https://api.paystack.co/transaction/initialize', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${paystackKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email,
+          amount: amountInPesewas,
+          currency: 'GHS',
+          reference: `pstk_${orderId || ''}_${Math.floor(100000 + Math.random() * 900000)}`,
+          callback_url: `${process.env.APP_URL || 'http://localhost:3000'}/api/paystack/callback`
+        })
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.status) {
+        throw new Error(data.message || 'Failed to initialize Paystack transaction');
+      }
+
+      res.json({
+        success: true,
+        authorizationUrl: data.data.authorization_url,
+        reference: data.data.reference,
+        accessCode: data.data.access_code,
+        isSandbox: false,
+        currency: 'GHS',
+        amountInGHS: amount
+      });
+
+    } catch (error: any) {
+      console.error('Paystack initialization error:', error);
+      res.status(500).json({ error: error.message || 'Paystack initialization failed' });
+    }
+  });
+
+  app.get('/api/paystack/verify/:reference', async (req, res) => {
+    try {
+      const { reference } = req.params;
+      if (!reference) {
+        return res.status(400).json({ error: 'Missing reference' });
+      }
+
+      if (reference.startsWith('pstk_sim_')) {
+        return res.json({
+          success: true,
+          status: 'success',
+          reference,
+          message: 'Simulated verification successful',
+          gateway_response: 'Approved by Simulator',
+          isSandbox: true
+        });
+      }
+
+      const paystackKey = process.env.PAYSTACK_SECRET_KEY;
+      if (!paystackKey) {
+        return res.status(400).json({ error: 'Paystack is in simulation mode, but a live reference was requested' });
+      }
+
+      const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${paystackKey}`
+        }
+      });
+
+      const data = await response.json();
+      if (!response.ok || !data.status) {
+        throw new Error(data.message || 'Failed to verify Paystack transaction');
+      }
+
+      res.json({
+        success: true,
+        status: data.data.status, // 'success', 'failed', 'abandoned'
+        reference: data.data.reference,
+        message: data.data.gateway_response,
+        gateway_response: data.data.gateway_response,
+        isSandbox: false,
+        amount: data.data.amount / 100 // return original converted amount in NGN
+      });
+
+    } catch (error: any) {
+      console.error('Paystack verification error:', error);
+      res.status(500).json({ error: error.message || 'Paystack verification failed' });
+    }
+  });
+
   // --- Vite Middleware or Static Assets ---
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

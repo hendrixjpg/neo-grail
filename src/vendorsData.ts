@@ -1,6 +1,8 @@
 import { Vendor } from './types';
 
-export const INITIAL_VENDORS: Vendor[] = [
+export const INITIAL_VENDORS: Vendor[] = [];
+
+export const SEED_VENDORS: Vendor[] = [
   {
     id: "neo-grail",
     name: "NEO.GRAIL",

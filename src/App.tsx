@@ -7,8 +7,8 @@ import { signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } fr
 
 // Core imports
 import { Product, CartItem, WishlistItem, ColorOption, Vendor, Order, OrderItemFulfillment, SavedPaymentMethod, PaymentDetails } from './types';
-import { PRODUCTS, CYBER_MINIMALIST_IMAGE, HEAVYWEIGHT_STREETWEAR_IMAGE } from './data';
-import { INITIAL_VENDORS } from './vendorsData';
+import { PRODUCTS, SEED_PRODUCTS, CYBER_MINIMALIST_IMAGE, HEAVYWEIGHT_STREETWEAR_IMAGE } from './data';
+import { INITIAL_VENDORS, SEED_VENDORS } from './vendorsData';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import ProductCard from './components/ProductCard';
@@ -28,14 +28,14 @@ export default function App() {
   // Dynamic shared multi-vendor core states
   const [vendors, setVendors] = useState<Vendor[]>(() => {
     const local = localStorage.getItem('neo_grail_vendors');
-    return local ? JSON.parse(local) : INITIAL_VENDORS;
+    return local ? JSON.parse(local) : SEED_VENDORS;
   });
 
   const [currentVendor, setCurrentVendor] = useState<Vendor | null>(() => {
     const activeId = localStorage.getItem('neo_grail_active_vendor_id');
     if (!activeId) return null;
     const list = localStorage.getItem('neo_grail_vendors');
-    const vendorList: Vendor[] = list ? JSON.parse(list) : INITIAL_VENDORS;
+    const vendorList: Vendor[] = list ? JSON.parse(list) : SEED_VENDORS;
     return vendorList.find(v => v.id === activeId) || null;
   });
 
@@ -251,10 +251,19 @@ export default function App() {
   const [addCardError, setAddCardError] = useState('');
 
   // Firebase Auth and Cloud SQL syncing state
-  const [user, setUser] = useState<FirebaseUser | null>(null);
+  const [user, setUser] = useState<any | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [mockToken, setMockToken] = useState<string | null>(() => {
+    return localStorage.getItem('neo_grail_mock_token');
+  });
 
   const getAuthHeaders = async () => {
+    if (mockToken) {
+      return {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${mockToken}`
+      };
+    }
     if (!auth.currentUser) return {};
     const token = await auth.currentUser.getIdToken();
     return {
@@ -293,10 +302,16 @@ export default function App() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
-      setAuthLoading(false);
+      const savedMockToken = localStorage.getItem('neo_grail_mock_token');
+      const savedMockUser = localStorage.getItem('neo_grail_mock_user');
 
       if (firebaseUser) {
+        setUser(firebaseUser);
+        setMockToken(null);
+        localStorage.removeItem('neo_grail_mock_token');
+        localStorage.removeItem('neo_grail_mock_user');
+        setAuthLoading(false);
+
         try {
           const token = await firebaseUser.getIdToken();
           const res = await fetch('/api/users/sync', {
@@ -322,7 +337,31 @@ export default function App() {
         } catch (err) {
           console.error("Error syncing authenticated user with backend Cloud SQL:", err);
         }
+      } else if (savedMockToken && savedMockUser) {
+        try {
+          const parsedUser = JSON.parse(savedMockUser);
+          setUser(parsedUser);
+          setMockToken(savedMockToken);
+          setAuthLoading(false);
+
+          const headers = { 'Authorization': `Bearer ${savedMockToken}` };
+          const paymentsRes = await fetch('/api/payments', { headers });
+          if (paymentsRes.ok) {
+            const paymentsData = await paymentsRes.json();
+            setSavedPaymentMethods(paymentsData);
+          }
+          const ordersRes = await fetch('/api/orders', { headers });
+          if (ordersRes.ok) {
+            const ordersData = await ordersRes.json();
+            setOrders(ordersData);
+          }
+        } catch (err) {
+          console.error("Error restoring simulated sandbox user:", err);
+          setAuthLoading(false);
+        }
       } else {
+        setUser(null);
+        setAuthLoading(false);
         const localPayments = localStorage.getItem('neo_grail_saved_payments');
         if (localPayments) setSavedPaymentMethods(JSON.parse(localPayments));
         const localOrders = localStorage.getItem('neo_grail_orders');
@@ -374,9 +413,111 @@ export default function App() {
     }
   }, [orders, user]);
 
+  // --- Authentication Helpers ---
+  const handleGoogleSignIn = async () => {
+    try {
+      setAuthLoading(true);
+      const result = await signInWithPopup(auth, googleAuthProvider);
+      // Clean up mock auth if real auth succeeded
+      setMockToken(null);
+      localStorage.removeItem('neo_grail_mock_token');
+      localStorage.removeItem('neo_grail_mock_user');
+      setUser(result.user);
+    } catch (err: any) {
+      console.error("Firebase Popup Auth Error:", err);
+      
+      const isIframeConstraint = 
+        err.code === 'auth/popup-blocked' || 
+        err.code === 'auth/cancelled-popup-request' ||
+        err.message?.includes('popup') ||
+        err.message?.includes('assertion') ||
+        err.message?.includes('Pending promise was never set');
+        
+      if (isIframeConstraint) {
+        const confirmSandbox = confirm(
+          "Secure Google Sign-In popups are blocked by your browser's security policies inside the nested preview iframe.\n\n" +
+          "Would you like to bypass using our high-contrast Developer Sandbox profile instead? This lets you fully test payments and synchronization with the relational database."
+        );
+        if (confirmSandbox) {
+          await handleSandboxLogin();
+        }
+      } else {
+        alert("Authentication Error: " + err.message);
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSandboxLogin = async () => {
+    const sandboxUid = `sandbox-vip-${Math.floor(100000 + Math.random() * 900000)}`;
+    const sandboxEmail = prompt("Enter an email for your sandbox VIP account:", "alex.rivera@techmail.com");
+    if (!sandboxEmail) return;
+
+    const sandboxUser = {
+      uid: sandboxUid,
+      email: sandboxEmail,
+      displayName: sandboxEmail.split('@')[0].toUpperCase(),
+      emailVerified: true,
+      photoURL: null,
+      isAnonymous: false,
+    };
+
+    const token = `sandbox-${sandboxUid}-${encodeURIComponent(sandboxEmail)}`;
+    localStorage.setItem('neo_grail_mock_token', token);
+    localStorage.setItem('neo_grail_mock_user', JSON.stringify(sandboxUser));
+    
+    setMockToken(token);
+    setUser(sandboxUser);
+    setAuthLoading(true);
+
+    try {
+      const res = await fetch('/api/users/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (res.ok) {
+        const headers = { 'Authorization': `Bearer ${token}` };
+        const paymentsRes = await fetch('/api/payments', { headers });
+        if (paymentsRes.ok) {
+          const paymentsData = await paymentsRes.json();
+          setSavedPaymentMethods(paymentsData);
+        }
+        const ordersRes = await fetch('/api/orders', { headers });
+        if (ordersRes.ok) {
+          const ordersData = await ordersRes.json();
+          setOrders(ordersData);
+        }
+      }
+    } catch (err) {
+      console.error("Error syncing sandbox user:", err);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      setAuthLoading(true);
+      await signOut(auth);
+      setMockToken(null);
+      localStorage.removeItem('neo_grail_mock_token');
+      localStorage.removeItem('neo_grail_mock_user');
+      setUser(null);
+      setSavedPaymentMethods([]);
+    } catch (err) {
+      console.error("Error signing out:", err);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   // --- Payment Method Callbacks ---
   const handleAddPaymentMethod = async (details: PaymentDetails) => {
-    if (auth.currentUser) {
+    if (user) {
       try {
         const headers = await getAuthHeaders();
         const res = await fetch('/api/payments', {
@@ -401,7 +542,7 @@ export default function App() {
   };
 
   const handleRemovePaymentMethod = async (id: string | number) => {
-    if (auth.currentUser && typeof id === 'number') {
+    if (user) {
       try {
         const headers = await getAuthHeaders();
         const res = await fetch(`/api/payments/${id}`, {
@@ -426,7 +567,7 @@ export default function App() {
   };
 
   const handleSetDefaultPaymentMethod = async (id: string | number) => {
-    if (auth.currentUser && typeof id === 'number') {
+    if (user) {
       try {
         const headers = await getAuthHeaders();
         const res = await fetch(`/api/payments/${id}/default`, {
@@ -511,6 +652,37 @@ export default function App() {
     setCurrentVendor(updatedVendor);
   };
 
+  const handleDeleteVendor = (vendorId: string) => {
+    setVendors(prev => {
+      const next = prev.filter(v => v.id !== vendorId);
+      localStorage.setItem('neo_grail_vendors', JSON.stringify(next));
+      return next;
+    });
+
+    if (currentVendor?.id === vendorId) {
+      setCurrentVendor(null);
+      localStorage.removeItem('neo_grail_active_vendor_id');
+    }
+
+    setProducts(prev => {
+      const next = prev.filter(p => p.vendorId !== vendorId);
+      localStorage.setItem('neo_grail_products', JSON.stringify(next));
+      return next;
+    });
+
+    setCart(prev => {
+      const next = prev.filter(item => item.product.vendorId !== vendorId);
+      localStorage.setItem('neo_grail_cart', JSON.stringify(next));
+      return next;
+    });
+
+    setWishlist(prev => {
+      const next = prev.filter(item => item.product.vendorId !== vendorId);
+      localStorage.setItem('neo_grail_wishlist', JSON.stringify(next));
+      return next;
+    });
+  };
+
   const handleAddProduct = (newProduct: Product) => {
     setProducts(prev => {
       const next = [newProduct, ...prev];
@@ -569,7 +741,7 @@ export default function App() {
   };
 
   const handlePlaceOrder = async (order: Order) => {
-    if (auth.currentUser) {
+    if (user) {
       try {
         const headers = await getAuthHeaders();
         const res = await fetch('/api/orders', {
@@ -656,6 +828,186 @@ export default function App() {
     setSearchQuery('');
   };
 
+  const handlePurgeAllData = () => {
+    localStorage.removeItem('neo_grail_vendors');
+    localStorage.removeItem('neo_grail_active_vendor_id');
+    localStorage.removeItem('neo_grail_products');
+    localStorage.removeItem('neo_grail_orders');
+    localStorage.removeItem('neo_grail_cart');
+    localStorage.removeItem('neo_grail_wishlist');
+    setVendors([]);
+    setProducts([]);
+    setOrders([]);
+    setCart([]);
+    setWishlist([]);
+    setCurrentVendor(null);
+    alert('All vendor, product, cart, and order registries have been successfully cleared. Platform is now in a clean, deployable slate.');
+  };
+
+  const handleSeedDemoData = () => {
+    const seedOrdersList = [
+      {
+        id: "NEO-ORD-845210",
+        items: [
+          {
+            product: {
+              id: 'cyber-hoodie',
+              name: 'CYBERPUNK SLATE REFLECTIVE HOODIE',
+              price: 185,
+              rating: 4.9,
+              reviewCount: 34,
+              images: ['https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=800&q=80'],
+              category: 'Outerwear',
+              description: 'Reflective heavy drop hoodie',
+              sizes: ['M', 'L'],
+              colors: [{ name: 'Reflective Slate', value: '#3f3f46' }],
+              details: [],
+              tags: [],
+              inStock: true,
+              vendorId: 'neo-grail',
+              vendorName: 'NEO.GRAIL'
+            },
+            selectedSize: 'M',
+            selectedColor: { name: 'Reflective Slate', value: '#3f3f46' },
+            quantity: 1
+          }
+        ],
+        shipping: {
+          fullName: "Alex Rivera",
+          email: "alex.rivera@techmail.com",
+          address: "512 Vapour Boulevard Suite 4B",
+          city: "Seattle",
+          postalCode: "98101",
+          country: "United States",
+          phone: "+1 (206) 555-0142"
+        },
+        subtotal: 185,
+        shippingCost: 0,
+        total: 185,
+        date: "June 28, 2026",
+        fulfillmentStatuses: [
+          { productId: 'cyber-hoodie', size: 'M', colorName: 'Reflective Slate', status: 'Pending' }
+        ]
+      },
+      {
+        id: "ORD-942851",
+        items: [
+          {
+            product: {
+              id: 'tactical-cargo-pant',
+              name: 'NEO-UTILITY STRUCTURAL CARGO PANTS',
+              price: 135,
+              rating: 4.7,
+              reviewCount: 78,
+              images: ['https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?auto=format&fit=crop&w=800&q=80'],
+              category: 'Pants',
+              description: 'Constructed with water-repellent Japanese ripstop nylon...',
+              sizes: ['28', '30', '32', '34', '36'],
+              colors: [{ name: 'Obsidian Black', value: '#09090b' }],
+              details: [],
+              tags: [],
+              inStock: true,
+              vendorId: 'neo-grail',
+              vendorName: 'NEO.GRAIL'
+            },
+            selectedSize: '32',
+            selectedColor: { name: 'Obsidian Black', value: '#09090b' },
+            quantity: 1
+          }
+        ],
+        shipping: {
+          fullName: "Noah Westwood",
+          email: "noah.westwood@vip.grails.com",
+          address: "777 Streetwear Heights, District 9",
+          city: "Los Angeles",
+          postalCode: "90001",
+          country: "United States",
+          phone: "+1 (213) 555-0777"
+        },
+        subtotal: 135,
+        shippingCost: 0,
+        total: 135,
+        date: "June 14, 2026",
+        fulfillmentStatuses: [
+          { productId: 'tactical-cargo-pant', size: '32', colorName: 'Obsidian Black', status: 'Dispatched' }
+        ]
+      },
+      {
+        id: "ORD-724103",
+        items: [
+          {
+            product: {
+              id: 'cyber-refractor-sunglasses',
+              name: 'REFRACTIVE V.1 BIO-ACETATE SHADES',
+              price: 85,
+              rating: 4.9,
+              reviewCount: 142,
+              images: ['https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=800&q=80'],
+              category: 'Accessories',
+              description: 'Monolithic wrap-around sunglasses',
+              sizes: ['One Size'],
+              colors: [{ name: 'Clear Neon Green', value: '#22c55e' }],
+              details: [],
+              tags: [],
+              inStock: true,
+              vendorId: 'void-labs',
+              vendorName: 'VOID LABS'
+            },
+            selectedSize: 'One Size',
+            selectedColor: { name: 'Clear Neon Green', value: '#22c55e' },
+            quantity: 1
+          }
+        ],
+        shipping: {
+          fullName: "Noah Westwood",
+          email: "noah.westwood@vip.grails.com",
+          address: "777 Streetwear Heights, District 9",
+          city: "Los Angeles",
+          postalCode: "90001",
+          country: "United States",
+          phone: "+1 (213) 555-0777"
+        },
+        subtotal: 85,
+        shippingCost: 0,
+        total: 85,
+        date: "May 02, 2026",
+        fulfillmentStatuses: [
+          { productId: 'cyber-refractor-sunglasses', size: 'One Size', colorName: 'Clear Neon Green', status: 'Delivered' }
+        ]
+      }
+    ];
+
+    const mappedProducts = SEED_PRODUCTS.map((product) => {
+      let vId = 'neo-grail';
+      let vName = 'NEO.GRAIL';
+
+      if (product.id === 'heavyweight-essentials' || product.id === 'brutalist-combat-boot' || product.id === 'puffer-vest-void') {
+        vId = 'void-labs';
+        vName = 'VOID LABS';
+      } else if (product.id === 'tactical-cargo-pant' || product.id === 'utility-crossbody-bag') {
+        vId = 'apex-archive';
+        vName = 'APEX ARCHIVE';
+      } else if (product.id === 'acid-wash-boxy-tee') {
+        vId = 'sensei-couture';
+        vName = 'SENSEI COUTURE';
+      }
+
+      return {
+        ...product,
+        vendorId: vId,
+        vendorName: vName,
+      };
+    });
+
+    localStorage.setItem('neo_grail_vendors', JSON.stringify(SEED_VENDORS));
+    localStorage.setItem('neo_grail_products', JSON.stringify(mappedProducts));
+    localStorage.setItem('neo_grail_orders', JSON.stringify(seedOrdersList));
+    setVendors(SEED_VENDORS);
+    setProducts(mappedProducts);
+    setOrders(seedOrdersList);
+    alert('Demo environment initialized. 4 preloaded designer labels and 8 active drop garments have been loaded.');
+  };
+
   // Filter products pipeline
   const filteredProducts = products.filter((product) => {
     const matchesSearch =
@@ -687,7 +1039,7 @@ export default function App() {
 
   if (activeProduct) {
     seoTitle = `${activeProduct.name} | NEO.GRAIL Streetwear`;
-    seoDescription = `Shop ${activeProduct.name} on NEO.GRAIL. ${activeProduct.description || 'Exclusive technical drops.'} Only $${activeProduct.price}. Secured with Cloud SQL.`;
+    seoDescription = `Shop ${activeProduct.name} on NEO.GRAIL. ${activeProduct.description || 'Exclusive technical drops.'} Only GH₵${activeProduct.price}. Secured with Cloud SQL.`;
   } else if (currentView === 'shop') {
     if (selectedCategory !== 'All') {
       seoTitle = `Shop ${selectedCategory.toUpperCase()} | NEO.GRAIL Streetwear`;
@@ -760,8 +1112,36 @@ export default function App() {
                 {/* Hero Banner Section */}
                 <Hero onShopClick={() => setView('shop')} />
 
-                {/* Featured Lookbook Collections */}
-                <section className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" id="featured-collections">
+                {products.length === 0 ? (
+                  <section className="py-24 max-w-3xl mx-auto px-4 text-center" id="empty-storefront-banner">
+                    <div className="w-20 h-20 bg-zinc-900 border border-zinc-800 rounded-full flex items-center justify-center mx-auto mb-6">
+                      <Building className="w-10 h-10 text-emerald-400" />
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-sans font-black uppercase tracking-widest text-white mb-3">
+                      CLEAN PLATFORM DEPLOYED
+                    </h2>
+                    <p className="text-xs text-zinc-400 leading-relaxed max-w-md mx-auto mb-8 font-sans">
+                      This streetwear marketplace is running in empty slate production mode. There are no active designer labels or listed drop items in the registry.
+                    </p>
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+                      <button
+                        onClick={() => setView('vendor-portal')}
+                        className="w-full sm:w-auto px-6 py-3.5 bg-white text-black font-sans text-xs uppercase font-bold tracking-widest rounded-xl hover:bg-emerald-400 transition"
+                      >
+                        Register as Designer
+                      </button>
+                      <button
+                        onClick={handleSeedDemoData}
+                        className="w-full sm:w-auto px-6 py-3.5 bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white font-sans text-xs uppercase font-bold tracking-widest rounded-xl hover:bg-zinc-800 transition"
+                      >
+                        Seed Demo Sandbox
+                      </button>
+                    </div>
+                  </section>
+                ) : (
+                  <>
+                    {/* Featured Lookbook Collections */}
+                    <section className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" id="featured-collections">
                   <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
                     <div>
                       <h2 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight text-white leading-none">
@@ -939,6 +1319,8 @@ export default function App() {
 
                 {/* Editorial newsletter signup */}
                 <Newsletter />
+              </>
+            )}
 
               </div>
             )}
@@ -1071,6 +1453,8 @@ export default function App() {
                 orders={orders}
                 onUpdateFulfillment={handleUpdateFulfillment}
                 setView={setView}
+                onDeleteVendor={handleDeleteVendor}
+                onPurgeAllVendors={handlePurgeAllData}
               />
             )}
           </>
@@ -1144,7 +1528,7 @@ export default function App() {
                         </span>
                         <div className="flex items-center justify-between mt-2">
                           <span className="text-xs font-mono font-bold text-emerald-400">
-                            ${item.product.price * item.quantity}
+                            GH₵{item.product.price * item.quantity}
                           </span>
                           <button
                             onClick={() => handleRemoveItem(index)}
@@ -1165,7 +1549,7 @@ export default function App() {
                 <div className="border-t border-zinc-900 pt-6 mt-6 space-y-4">
                   <div className="flex justify-between items-baseline text-xs font-sans text-zinc-400">
                     <span>Bag Total</span>
-                    <span className="text-lg font-sans font-black text-white font-mono">${cartTotal}</span>
+                    <span className="text-lg font-sans font-black text-white font-mono">GH₵{cartTotal}</span>
                   </div>
                   <button
                     onClick={() => {
@@ -1247,7 +1631,7 @@ export default function App() {
                           {item.product.category}
                         </span>
                         <span className="block text-xs font-mono font-bold text-white mt-1">
-                          ${item.product.price}
+                          GH₵{item.product.price}
                         </span>
                       </div>
                       <button
@@ -1335,7 +1719,7 @@ export default function App() {
                     </div>
 
                     <button
-                      onClick={() => signOut(auth)}
+                      onClick={handleSignOut}
                       className="mt-4 w-full py-2 bg-zinc-900 hover:bg-rose-950/40 border border-zinc-800 hover:border-rose-900/50 text-zinc-400 hover:text-rose-400 font-sans text-[10px] uppercase font-bold tracking-widest rounded-lg transition-all duration-200 flex items-center justify-center gap-1.5"
                     >
                       <LogOut className="w-3.5 h-3.5" />
@@ -1350,16 +1734,25 @@ export default function App() {
                     <div>
                       <h3 className="font-sans font-black text-xs text-white uppercase tracking-wider">Cloud Synchronization</h3>
                       <p className="text-[10px] font-sans text-zinc-500 mt-1 leading-relaxed">
-                        Sign in with Google to synchronize and secure your payment vault and order logs with our permanent Cloud SQL relational database.
+                        Sign in with Google, or activate the secure sandbox profile to synchronize and secure your payment vault with our database.
                       </p>
                     </div>
-                    <button
-                      onClick={() => signInWithPopup(auth, googleAuthProvider)}
-                      className="w-full py-2.5 bg-white hover:bg-emerald-400 text-black font-sans text-[10px] uppercase font-bold tracking-widest rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
-                    >
-                      <LogIn className="w-4 h-4" />
-                      SIGN IN WITH GOOGLE
-                    </button>
+                    <div className="space-y-2">
+                      <button
+                        onClick={handleGoogleSignIn}
+                        className="w-full py-2.5 bg-white hover:bg-emerald-400 text-black font-sans text-[10px] uppercase font-bold tracking-widest rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
+                      >
+                        <LogIn className="w-4 h-4" />
+                        SIGN IN WITH GOOGLE
+                      </button>
+                      <button
+                        onClick={handleSandboxLogin}
+                        className="w-full py-2 bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 text-zinc-400 hover:text-zinc-350 font-sans text-[9px] uppercase font-bold tracking-widest rounded-lg transition-all duration-200 flex items-center justify-center gap-1.5"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+                        USE SANDBOX DEVELOPER PROFILE
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -1571,7 +1964,7 @@ export default function App() {
                       <div className="font-sans font-bold text-zinc-300">NEO-UTILITY STRUCTURAL CARGO PANTS</div>
                       <div className="flex justify-between text-[10px] font-mono text-zinc-500">
                         <span>JUNE 14, 2026</span>
-                        <span className="text-white">$135.00</span>
+                        <span className="text-white">GH₵135.00</span>
                       </div>
                     </div>
                     
@@ -1593,14 +1986,14 @@ export default function App() {
                       <div className="font-sans font-bold text-zinc-300">REFRACTIVE V.1 BIO-ACETATE SHADES</div>
                       <div className="flex justify-between text-[10px] font-mono text-zinc-500">
                         <span>MAY 02, 2026</span>
-                        <span className="text-white">$85.00</span>
+                        <span className="text-white">GH₵85.00</span>
                       </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Secure Partner Link */}
-                <div className="pt-4 border-t border-zinc-900">
+                <div className="pt-4 border-t border-zinc-900 space-y-3">
                   <button
                     onClick={() => {
                       setAccountDrawerOpen(false);
@@ -1612,6 +2005,36 @@ export default function App() {
                     <Lock className="w-3.5 h-3.5 text-zinc-500" />
                     Internal Partner Portal
                   </button>
+
+                  <div className="pt-2 border-t border-zinc-900/50 space-y-2">
+                    <span className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500 font-bold text-center">
+                      Sandbox Database Console
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => {
+                          setAccountDrawerOpen(false);
+                          handlePurgeAllData();
+                        }}
+                        className="py-2.5 bg-rose-950/20 hover:bg-rose-950/40 border border-rose-900/40 text-[9px] uppercase font-mono tracking-wider text-rose-400 rounded-lg transition duration-200 flex items-center justify-center gap-1"
+                        id="drawer-purge-btn"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Purge
+                      </button>
+                      <button
+                        onClick={() => {
+                          setAccountDrawerOpen(false);
+                          handleSeedDemoData();
+                        }}
+                        className="py-2.5 bg-emerald-950/20 hover:bg-emerald-950/40 border border-emerald-900/40 text-[9px] uppercase font-mono tracking-wider text-emerald-400 rounded-lg transition duration-200 flex items-center justify-center gap-1"
+                        id="drawer-seed-btn"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        Seed
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
               </div>

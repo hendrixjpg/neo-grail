@@ -16,20 +16,6 @@ export default function Hero({ onShopClick }: HeroProps) {
           {/* Left Column: Copywriting & Editorial Messaging */}
           <div className="lg:col-span-7 relative z-10">
             
-            {/* Minimalist Pill Tag */}
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-100 mb-6"
-              id="hero-badge"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-              <span className="text-[10px] font-mono tracking-widest uppercase text-blue-600 font-bold">
-                Drop 001 — S/S 2026 Collection
-              </span>
-            </motion.div>
-
             {/* Premium Large Typography */}
             <motion.h1
               initial={{ opacity: 0, y: 25 }}

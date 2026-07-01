@@ -34,9 +34,6 @@ export default function Footer({ setView }: FooterProps) {
               <a href="#" className="text-gray-400 hover:text-black transition" aria-label="Twitter">
                 <Twitter className="w-4 h-4" />
               </a>
-              <a href="#" className="text-gray-400 hover:text-black transition" aria-label="GitHub">
-                <Github className="w-4 h-4" />
-              </a>
             </div>
           </div>
 

@@ -136,7 +136,7 @@ export default function Filters({
               Price Cap
             </h3>
             <span className="text-xs font-mono font-bold text-blue-600">
-              ${priceRange[0]} - ${priceRange[1]}
+              GH₵{priceRange[0]} - GH₵{priceRange[1]}
             </span>
           </div>
           <div className="space-y-2">
@@ -150,9 +150,9 @@ export default function Filters({
               id="filter-price-slider"
             />
             <div className="flex justify-between text-[10px] font-mono text-gray-400">
-              <span>$0</span>
-              <span>$150</span>
-              <span>${maxPrice}</span>
+              <span>GH₵0</span>
+              <span>GH₵150</span>
+              <span>GH₵{maxPrice}</span>
             </div>
           </div>
         </div>

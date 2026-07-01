@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { 
-  Building, Plus, Edit2, Trash2, TrendingUp, DollarSign, 
+  Building, Plus, Edit2, Trash2, TrendingUp, DollarSign, Coins,
   ShoppingBag, Check, Truck, FileText, Globe, User, X, 
   ChevronRight, Image, ArrowLeftRight, ChevronDown, Settings, 
-  Clock, AlertCircle, Inbox, Tag, Mail, Users, Sparkles
+  Clock, AlertCircle, Inbox, Tag, Mail, Users, Sparkles,
+  CreditCard, ArrowUpRight, Shield
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar 
+  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar, Legend 
 } from 'recharts';
 import { Product, Vendor, Order, ColorOption, OrderItemFulfillment } from '../types';
 
@@ -24,6 +25,8 @@ interface VendorPortalProps {
   orders: Order[];
   onUpdateFulfillment: (orderId: string, productId: string, size: string, colorName: string, status: OrderItemFulfillment['status']) => void;
   setView: (view: 'home' | 'shop' | 'cart-checkout') => void;
+  onDeleteVendor?: (vendorId: string) => void;
+  onPurgeAllVendors?: () => void;
 }
 
 export default function VendorPortal({
@@ -39,6 +42,8 @@ export default function VendorPortal({
   orders,
   onUpdateFulfillment,
   setView,
+  onDeleteVendor,
+  onPurgeAllVendors,
 }: VendorPortalProps) {
   // Tabs: 'dashboard' | 'inventory' | 'orders' | 'profile'
   const [activeTab, setActiveTab] = useState<'dashboard' | 'inventory' | 'orders' | 'profile'>('dashboard');
@@ -77,6 +82,10 @@ export default function VendorPortal({
   const [authPasswordInput, setAuthPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
 
+  // Payout states
+  const [isPayoutRequesting, setIsPayoutRequesting] = useState(false);
+  const [payoutSuccessMsg, setPayoutSuccessMsg] = useState('');
+
   // Form states for Vendor Profile editing
   const [editTagline, setEditTagline] = useState(currentVendor?.tagline || '');
   const [editBio, setEditBio] = useState(currentVendor?.bio || '');
@@ -107,7 +116,7 @@ export default function VendorPortal({
       return (
         <div className="bg-black text-white p-3 border border-zinc-800 rounded-xl shadow-lg font-mono text-[11px]" id="tooltip-sales-trend">
           <p className="font-bold border-b border-zinc-800 pb-1 mb-1">{label}</p>
-          <p className="text-blue-400">Revenue: <span className="text-white font-bold">${payload[0].value}</span></p>
+          <p className="text-blue-400">Revenue: <span className="text-white font-bold">GH₵{payload[0].value}</span></p>
           {payload[0].payload["Order Count"] !== undefined && (
             <p className="text-gray-400 mt-0.5">Orders: <span className="text-white font-bold">{payload[0].payload["Order Count"]}</span></p>
           )}
@@ -123,7 +132,7 @@ export default function VendorPortal({
         <div className="bg-black text-white p-3 border border-zinc-800 rounded-xl shadow-lg font-mono text-[11px] max-w-xs" id="tooltip-inventory">
           <p className="font-bold border-b border-zinc-800 pb-1 mb-1 truncate">{payload[0].payload.fullName || label}</p>
           <p className="text-teal-400">Available Stock: <span className="text-white font-bold">{payload[0].value} units</span></p>
-          <p className="text-gray-400 mt-0.5">Unit Price: <span className="text-white font-bold">${payload[0].payload["Price ($)"]}</span></p>
+          <p className="text-gray-400 mt-0.5">Unit Price: <span className="text-white font-bold">GH₵{payload[0].payload["Price (GH₵)"]}</span></p>
         </div>
       );
     }
@@ -200,9 +209,128 @@ export default function VendorPortal({
       name: shortName,
       fullName: p.name,
       "Stock Count": stockCount,
-      "Price ($)": p.price,
+      "Price (GH₵)": p.price,
     };
   });
+
+  // --- Generate 6-month Monthly Sales & Pending Payouts Data ---
+  const generateLast6Months = () => {
+    const result = [];
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const fullMonthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date();
+      d.setMonth(d.getMonth() - i);
+      result.push({
+        short: monthNames[d.getMonth()],
+        full: fullMonthNames[d.getMonth()],
+        year: d.getFullYear()
+      });
+    }
+    return result;
+  };
+
+  const brandBaseMonthlySales: Record<string, { settled: number; pending: number }[]> = {
+    'neo-grail': [
+      { settled: 2500, pending: 0 },
+      { settled: 3100, pending: 0 },
+      { settled: 1800, pending: 0 },
+      { settled: 4200, pending: 0 },
+      { settled: 5400, pending: 800 },
+      { settled: 800, pending: 1200 },
+    ],
+    'void-labs': [
+      { settled: 1200, pending: 0 },
+      { settled: 1900, pending: 0 },
+      { settled: 2400, pending: 0 },
+      { settled: 1500, pending: 0 },
+      { settled: 3200, pending: 450 },
+      { settled: 600, pending: 950 },
+    ],
+    'apex-archive': [
+      { settled: 800, pending: 0 },
+      { settled: 1400, pending: 0 },
+      { settled: 1100, pending: 0 },
+      { settled: 2200, pending: 0 },
+      { settled: 1900, pending: 300 },
+      { settled: 400, pending: 600 },
+    ],
+    'sensei-couture': [
+      { settled: 500, pending: 0 },
+      { settled: 800, pending: 0 },
+      { settled: 950, pending: 0 },
+      { settled: 1200, pending: 0 },
+      { settled: 1500, pending: 200 },
+      { settled: 300, pending: 400 },
+    ],
+  };
+
+  const isMatchingMonth = (orderDate: string, monthFull: string, year: number) => {
+    const normalized = orderDate.toLowerCase();
+    return normalized.includes(monthFull.toLowerCase()) && normalized.includes(year.toString());
+  };
+
+  const last6Months = generateLast6Months();
+  const monthlyChartData = currentVendor ? last6Months.map((m, idx) => {
+    const matchingOrders = vendorOrders.filter(o => isMatchingMonth(o.date, m.full, m.year));
+    
+    let liveSettled = 0;
+    let livePending = 0;
+    
+    matchingOrders.forEach(order => {
+      const vendorItems = order.items.filter(item => item.product.vendorId === currentVendor.id);
+      vendorItems.forEach(item => {
+        const currentStatus = order.fulfillmentStatuses?.find(
+          fs => fs.productId === item.product.id && fs.size === item.selectedSize
+        )?.status || 'Pending';
+        
+        const itemTotal = item.product.price * item.quantity;
+        if (currentStatus === 'Delivered') {
+          liveSettled += itemTotal;
+        } else {
+          livePending += itemTotal;
+        }
+      });
+    });
+    
+    const baseData = brandBaseMonthlySales[currentVendor.id] || [
+      { settled: 400, pending: 0 },
+      { settled: 600, pending: 0 },
+      { settled: 500, pending: 0 },
+      { settled: 800, pending: 0 },
+      { settled: 1200, pending: 200 },
+      { settled: 300, pending: 400 },
+    ];
+    const baseVal = baseData[idx] || { settled: 0, pending: 0 };
+    
+    return {
+      name: `${m.short} ${m.year % 100}`,
+      fullMonth: `${m.full} ${m.year}`,
+      "Settled Earnings": baseVal.settled + liveSettled,
+      "Pending Payouts": baseVal.pending + livePending,
+      "Total Sales": baseVal.settled + liveSettled + baseVal.pending + livePending,
+    };
+  }) : [];
+
+  const totalPendingPayouts = monthlyChartData.reduce((sum, d) => sum + d["Pending Payouts"], 0);
+  const totalSettledEarnings = monthlyChartData.reduce((sum, d) => sum + d["Settled Earnings"], 0);
+
+  const CustomMonthlyTooltip = ({ active, payload, label }: any) => {
+    if (active && payload && payload.length) {
+      return (
+        <div className="bg-black text-white p-3 border border-zinc-800 rounded-xl shadow-lg font-mono text-[11px]" id="tooltip-monthly-summary">
+          <p className="font-bold border-b border-zinc-800 pb-1 mb-1">{label}</p>
+          <p className="text-emerald-400">Settled Earnings: <span className="text-white font-bold">GH₵{payload[0].value}</span></p>
+          <p className="text-amber-500">Pending Payouts: <span className="text-white font-bold">GH₵{payload[1].value}</span></p>
+          <p className="text-blue-400 border-t border-zinc-800 pt-1 mt-1 font-black">
+            Total Sales: <span className="text-white">GH₵{(payload[0].value || 0) + (payload[1].value || 0)}</span>
+          </p>
+        </div>
+      );
+    }
+    return null;
+  };
 
   // Unsplash defaults
   const getDefaultCategoryImages = (cat: string): string[] => {
@@ -457,20 +585,39 @@ export default function VendorPortal({
             {/* Box 1: Select Existing Vendor */}
             <div className="p-8 border border-gray-100 bg-gray-50/50 rounded-3xl flex flex-col justify-between">
               <div>
-                <h3 className="font-sans font-black text-lg text-black uppercase mb-2 flex items-center gap-2">
-                  <ArrowLeftRight className="w-5 h-5 text-blue-600" />
-                  LOG IN AS ACTIVE VENDOR
-                </h3>
+                <div className="flex justify-between items-start gap-4 mb-2">
+                  <h3 className="font-sans font-black text-lg text-black uppercase flex items-center gap-2">
+                    <ArrowLeftRight className="w-5 h-5 text-blue-600" />
+                    LOG IN AS ACTIVE VENDOR
+                  </h3>
+                  {onPurgeAllVendors && vendors.length > 0 && (
+                    <button
+                      onClick={() => {
+                        if (confirm("Are you sure you want to delete ALL vendors, products, and clear the database sandbox?")) {
+                          onPurgeAllVendors();
+                        }
+                      }}
+                      className="text-[10.5px] font-mono uppercase bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded-md font-bold transition flex items-center gap-1 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Clear All
+                    </button>
+                  )}
+                </div>
                 <p className="text-gray-400 text-xs font-sans mb-6">
                   Switch identity and enter the backend workspace of existing archive brands on this shared site.
                 </p>
 
                  <div className="space-y-3">
-                  {vendors.map((v) => {
+                  {vendors.length === 0 ? (
+                    <div className="text-center py-8 border border-dashed border-gray-200 bg-white rounded-2xl text-gray-400 text-xs font-sans">
+                      No active vendors in directory.
+                    </div>
+                  ) : vendors.map((v) => {
                     const isSelected = authVendorId === v.id;
                     return (
                       <div key={v.id} className="border border-gray-100 rounded-2xl overflow-hidden bg-white transition hover:shadow-sm">
-                        <button
+                        <div
                           onClick={() => {
                             if (authVendorId === v.id) {
                               setAuthVendorId(null);
@@ -480,7 +627,7 @@ export default function VendorPortal({
                               setAuthError('');
                             }
                           }}
-                          className={`w-full flex items-center justify-between p-3.5 transition text-left group ${isSelected ? 'bg-zinc-50' : ''}`}
+                          className={`w-full flex items-center justify-between p-3.5 transition text-left group cursor-pointer ${isSelected ? 'bg-zinc-50' : ''}`}
                         >
                           <div className="flex items-center gap-3">
                             <img 
@@ -494,14 +641,28 @@ export default function VendorPortal({
                               <span className="block text-[10px] font-mono text-gray-400 font-bold uppercase truncate max-w-[200px]">{v.tagline}</span>
                             </div>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5">
+                            {onDeleteVendor && (
+                              <div
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (confirm(`Are you sure you want to permanently delete "${v.name}" and all of its listed drop items?`)) {
+                                    onDeleteVendor(v.id);
+                                  }
+                                }}
+                                className="p-1.5 hover:bg-rose-50 text-gray-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
+                                title="Delete Vendor Store"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </div>
+                            )}
                             {isSelected ? (
                               <ChevronDown className="w-4 h-4 text-blue-600" />
                             ) : (
                               <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-blue-600 transition-all" />
                             )}
                           </div>
-                        </button>
+                        </div>
 
                         {isSelected && (
                           <div className="p-4 bg-zinc-50 border-t border-gray-100 space-y-3">
@@ -852,10 +1013,10 @@ export default function VendorPortal({
               <div className="p-6 bg-white border border-gray-100 rounded-3xl shadow-sm">
                 <div className="flex justify-between items-center mb-3">
                   <span className="text-[10px] font-mono uppercase tracking-widest text-gray-400 font-bold">Total Sales Revenue</span>
-                  <DollarSign className="w-5 h-5 text-blue-600" />
+                  <Coins className="w-5 h-5 text-blue-600" />
                 </div>
                 <div className="text-2xl font-mono font-black text-black">
-                  ${totalVendorSales}
+                  GH₵{totalVendorSales}
                 </div>
                 <div className="text-[10px] font-mono text-emerald-600 font-bold mt-1.5 flex items-center gap-1">
                   <TrendingUp className="w-3.5 h-3.5" />
@@ -897,7 +1058,7 @@ export default function VendorPortal({
                   <Settings className="w-5 h-5 text-gray-400 animate-spin-slow" />
                 </div>
                 <div className="text-2xl font-mono font-black text-black">
-                  ${(currentVendor.balance || 0) + totalVendorSales}
+                  GH₵{(currentVendor.balance || 0) + totalVendorSales}
                 </div>
                 <div className="text-[10px] font-mono text-gray-400 font-bold mt-1.5 flex items-center gap-1">
                   <span className="w-2 h-2 bg-emerald-500 rounded-full animate-ping" />
@@ -950,7 +1111,7 @@ export default function VendorPortal({
                         fontSize={10} 
                         tickLine={false} 
                         axisLine={false}
-                        tickFormatter={(value) => `$${value}`}
+                        tickFormatter={(value) => `GH₵${value}`}
                       />
                       <Tooltip content={<CustomTooltip />} />
                       <Area 
@@ -1020,6 +1181,196 @@ export default function VendorPortal({
                 </div>
               </div>
 
+            </div>
+
+            {/* Visual Monthly Earnings & Payouts Section */}
+            <div className="p-6 lg:p-8 border border-gray-100 bg-white rounded-3xl shadow-sm space-y-8 animate-fadeIn" id="vendor-monthly-earnings-summary">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-blue-600 font-bold">FINANCIAL INSIGHTS</span>
+                  <h3 className="font-sans font-black text-lg uppercase text-black">MONTHLY EARNINGS & PAYOUTS</h3>
+                  <p className="text-gray-400 text-xs font-sans mt-1">
+                    Settled earnings (Delivered items) versus pending payouts (Pending, Preparing, and Dispatched items).
+                  </p>
+                </div>
+                
+                <div className="flex items-center gap-3">
+                  <div className="px-3 py-1.5 bg-gray-50 border border-gray-100 rounded-2xl flex items-center gap-2">
+                    <span className="w-2 h-2 bg-zinc-900 rounded-full" />
+                    <span className="text-[10px] font-mono font-bold uppercase text-gray-500">SETTLED: GH₵{totalSettledEarnings}</span>
+                  </div>
+                  <div className="px-3 py-1.5 bg-gray-50 border border-gray-100 rounded-2xl flex items-center gap-2">
+                    <span className="w-2 h-2 bg-amber-500 rounded-full" />
+                    <span className="text-[10px] font-mono font-bold uppercase text-gray-500">PENDING: GH₵{totalPendingPayouts}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                {/* Chart Column */}
+                <div className="lg:col-span-8">
+                  <div className="h-72 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={monthlyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                        <XAxis 
+                          dataKey="name" 
+                          stroke="#94a3b8" 
+                          fontSize={10} 
+                          tickLine={false} 
+                          axisLine={false} 
+                          dy={8}
+                        />
+                        <YAxis 
+                          stroke="#94a3b8" 
+                          fontSize={10} 
+                          tickLine={false} 
+                          axisLine={false}
+                          tickFormatter={(value) => `GH₵${value}`}
+                        />
+                        <Tooltip content={<CustomMonthlyTooltip />} />
+                        <Legend 
+                          verticalAlign="top" 
+                          height={36} 
+                          iconType="circle" 
+                          iconSize={6} 
+                          wrapperStyle={{ fontSize: 10, fontFamily: 'monospace', textTransform: 'uppercase' }} 
+                        />
+                        <Bar 
+                          dataKey="Settled Earnings" 
+                          stackId="a" 
+                          fill="#0f172a" 
+                          radius={[0, 0, 0, 0]} 
+                          maxBarSize={45}
+                        />
+                        <Bar 
+                          dataKey="Pending Payouts" 
+                          stackId="a" 
+                          fill="#f59e0b" 
+                          radius={[4, 4, 0, 0]} 
+                          maxBarSize={45}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                {/* Sidebar Metrics and Transfer Action */}
+                <div className="lg:col-span-4 flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-gray-100 pt-6 lg:pt-0 lg:pl-8">
+                  <div className="space-y-6">
+                    <div>
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-gray-400 font-bold">PAYOUT METRICS</span>
+                      <h4 className="font-sans font-bold text-xs uppercase text-black mt-0.5">Brand Wallet Summary</h4>
+                    </div>
+
+                    <div className="space-y-4">
+                      {/* Settled Earnings Row */}
+                      <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
+                            <Shield className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <span className="block text-[9px] font-mono text-gray-400 font-bold uppercase">Settled Balance</span>
+                            <span className="block text-sm font-mono font-black text-emerald-800">GH₵{totalSettledEarnings}</span>
+                          </div>
+                        </div>
+                        <span className="text-[9px] font-mono text-emerald-700 font-bold bg-emerald-100/60 px-2 py-0.5 rounded-full uppercase">Ready</span>
+                      </div>
+
+                      {/* Pending Payouts Row */}
+                      <div className="p-4 rounded-2xl bg-amber-50/50 border border-amber-100 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2 bg-amber-100 text-amber-700 rounded-xl">
+                            <Clock className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <span className="block text-[9px] font-mono text-gray-400 font-bold uppercase">Escrow Hold</span>
+                            <span className="block text-sm font-mono font-black text-amber-800">GH₵{totalPendingPayouts}</span>
+                          </div>
+                        </div>
+                        <span className="text-[9px] font-mono text-amber-700 font-bold bg-amber-100/60 px-2 py-0.5 rounded-full uppercase animate-pulse">Pending</span>
+                      </div>
+                    </div>
+
+                    {/* Mini progress tracker */}
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-[10px] font-mono text-gray-400 font-bold uppercase">
+                        <span>Payout Ratio</span>
+                        <span className="text-black font-black">
+                          {totalSettledEarnings + totalPendingPayouts > 0 
+                            ? `${Math.round((totalSettledEarnings / (totalSettledEarnings + totalPendingPayouts)) * 100)}% Settled`
+                            : '100% Settled'}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden flex">
+                        <div 
+                          className="bg-zinc-900 h-full transition-all duration-500" 
+                          style={{ 
+                            width: `${totalSettledEarnings + totalPendingPayouts > 0 
+                              ? (totalSettledEarnings / (totalSettledEarnings + totalPendingPayouts)) * 100 
+                              : 100}%` 
+                          }} 
+                        />
+                        <div 
+                          className="bg-amber-400 h-full transition-all duration-500" 
+                          style={{ 
+                            width: `${totalSettledEarnings + totalPendingPayouts > 0 
+                              ? (totalPendingPayouts / (totalSettledEarnings + totalPendingPayouts)) * 100 
+                              : 0}%` 
+                          }} 
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-6 border-t border-gray-50">
+                    <button
+                      onClick={() => {
+                        if (totalSettledEarnings <= 0) {
+                          alert("Your brand settled balance is currently zero. Payout transfers require a non-zero settled balance.");
+                          return;
+                        }
+                        setIsPayoutRequesting(true);
+                        setPayoutSuccessMsg('');
+                        setTimeout(() => {
+                          setIsPayoutRequesting(false);
+                          setPayoutSuccessMsg(`Successfully initiated instant transfer of GH₵${totalSettledEarnings} to your registered Merchant Account (MoMo / Bank)!`);
+                        }, 1800);
+                      }}
+                      disabled={isPayoutRequesting || totalSettledEarnings <= 0}
+                      className="w-full py-3 bg-black hover:bg-zinc-850 disabled:bg-gray-150 disabled:text-gray-400 text-white font-sans text-[11px] uppercase font-bold tracking-widest rounded-2xl transition flex items-center justify-center gap-2"
+                    >
+                      {isPayoutRequesting ? (
+                        <>
+                          <Settings className="w-4 h-4 animate-spin" />
+                          <span>SECURELY PROCESSING...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CreditCard className="w-4 h-4" />
+                          <span>INITIATE PAYOUT TRANSFER</span>
+                          <ArrowUpRight className="w-4 h-4 text-emerald-400" />
+                        </>
+                      )}
+                    </button>
+                    
+                    <AnimatePresence>
+                      {payoutSuccessMsg && (
+                        <motion.div 
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -10 }}
+                          className="mt-3 p-3 bg-emerald-50 border border-emerald-100 rounded-2xl text-[10.5px] font-sans text-emerald-800 leading-normal flex items-start gap-2"
+                        >
+                          <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          <span>{payoutSuccessMsg}</span>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Main grid: Left (Recent sales orders), Right (Hot products list) */}
@@ -1097,7 +1448,7 @@ export default function VendorPortal({
                               YOUR REVENUE SHARE
                             </span>
                             <span className="font-mono text-sm font-black text-black block">
-                              ${vendorTotal}
+                              GH₵{vendorTotal}
                             </span>
                           </div>
                         </div>
@@ -1218,8 +1569,8 @@ export default function VendorPortal({
                       </h4>
                       <div className="flex justify-between items-baseline mt-auto pt-4 border-t border-gray-100">
                         <div className="space-x-1.5 font-mono text-xs font-black text-black">
-                          <span>${p.price}</span>
-                          {p.originalPrice && <span className="text-gray-400 line-through font-normal text-[10px]">${p.originalPrice}</span>}
+                          <span>GH₵{p.price}</span>
+                          {p.originalPrice && <span className="text-gray-400 line-through font-normal text-[10px]">GH₵{p.originalPrice}</span>}
                         </div>
 
                         {/* Actions drop menu block */}
@@ -1321,7 +1672,7 @@ export default function VendorPortal({
                                     <span>Size: <span className="text-black font-black">{item.selectedSize}</span></span>
                                     <span>Color: <span className="text-black font-black">{item.selectedColor.name}</span></span>
                                     <span>Qty: <span className="text-black font-black">{item.quantity}</span></span>
-                                    <span>Price: <span className="text-black font-black">${item.product.price}</span></span>
+                                    <span>Price: <span className="text-black font-black">GH₵{item.product.price}</span></span>
                                   </div>
                                 </div>
                               </div>
@@ -1523,7 +1874,7 @@ export default function VendorPortal({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-1.5 font-bold">
-                      Price ($) *
+                      Price (GHS) *
                     </label>
                     <input
                       type="number"
@@ -1537,7 +1888,7 @@ export default function VendorPortal({
 
                   <div>
                     <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-1.5 font-bold">
-                      Original Price ($)
+                      Original Price (GHS)
                     </label>
                     <input
                       type="number"

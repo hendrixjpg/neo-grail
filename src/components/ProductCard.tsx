@@ -179,11 +179,11 @@ export default function ProductCard({
         {/* Pricing */}
         <div className="flex items-baseline gap-2.5 mt-auto" id={`product-pricing-${product.id}`}>
           <span className="font-sans font-black text-sm text-black">
-            ${product.price}
+            GH₵{product.price}
           </span>
           {product.originalPrice && (
             <span className="font-sans text-xs text-gray-400 line-through">
-              ${product.originalPrice}
+              GH₵{product.originalPrice}
             </span>
           )}
         </div>

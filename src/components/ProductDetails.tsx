@@ -152,9 +152,9 @@ export default function ProductDetails({
 
             {/* Price section */}
             <div className="flex items-baseline gap-3 border-b border-gray-100 pb-6 mb-6" id="details-pricing">
-              <span className="text-3xl font-sans font-black text-black">${product.price}</span>
+              <span className="text-3xl font-sans font-black text-black">GH₵{product.price}</span>
               {product.originalPrice && (
-                <span className="text-lg text-gray-400 line-through font-sans">${product.originalPrice}</span>
+                <span className="text-lg text-gray-400 line-through font-sans">GH₵{product.originalPrice}</span>
               )}
             </div>
 
@@ -344,9 +344,9 @@ export default function ProductDetails({
                       {simProd.name}
                     </h3>
                     <div className="flex items-center gap-2 mt-auto">
-                      <span className="text-xs font-sans font-black text-black">${simProd.price}</span>
+                      <span className="text-xs font-sans font-black text-black">GH₵{simProd.price}</span>
                       {simProd.originalPrice && (
-                        <span className="text-[10px] text-gray-400 line-through">${simProd.originalPrice}</span>
+                        <span className="text-[10px] text-gray-400 line-through">GH₵{simProd.originalPrice}</span>
                       )}
                     </div>
                   </div>
