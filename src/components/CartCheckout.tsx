@@ -36,15 +36,8 @@ export default function CartCheckout({
     address: '',
     city: '',
     postalCode: '',
-    country: 'United States',
-    phone: '',
-  });
-
-  const [payment, setPayment] = useState<PaymentDetails>({
-    cardNumber: '',
-    cardName: '',
-    expiryDate: '',
-    cvv: '',
+    country: 'GHANA',
+    phone: '+233',
   });
 
   const [useSavedCard, setUseSavedCard] = useState<boolean>(() => {
@@ -57,19 +50,6 @@ export default function CartCheckout({
   });
   const [saveNewCard, setSaveNewCard] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (useSavedCard && savedPaymentMethods.length > 0) {
-      const card = savedPaymentMethods.find(c => c.id === selectedCardId) || savedPaymentMethods[0];
-      if (card) {
-        setPayment({
-          cardNumber: card.cardNumber,
-          cardName: card.cardName,
-          expiryDate: card.expiryDate,
-          cvv: card.cvv
-        });
-      }
-    }
-  }, [useSavedCard, selectedCardId, savedPaymentMethods]);
 
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
