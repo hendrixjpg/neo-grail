@@ -93,6 +93,17 @@ export default function VendorPortal({
   const [editLogo, setEditLogo] = useState(currentVendor?.logo || '');
   const [editBanner, setEditBanner] = useState(currentVendor?.banner || '');
 
+  // Custom confirmation modal state
+  const [confirmConfig, setConfirmConfig] = useState<{
+    title: string;
+    message: string;
+    onConfirm: () => void;
+  } | null>(null);
+
+  const triggerConfirm = (title: string, message: string, onConfirm: () => void) => {
+    setConfirmConfig({ title, message, onConfirm });
+  };
+
   // Retrieve current vendor's items & sales
   const vendorProducts = currentVendor 
     ? products.filter(p => p.vendorId === currentVendor.id)
@@ -593,9 +604,11 @@ export default function VendorPortal({
                   {onPurgeAllVendors && vendors.length > 0 && (
                     <button
                       onClick={() => {
-                        if (confirm("Are you sure you want to delete ALL vendors, products, and clear the database sandbox?")) {
-                          onPurgeAllVendors();
-                        }
+                        triggerConfirm(
+                          "Purge All Store Data",
+                          "Are you sure you want to delete ALL vendors, products, and clear the database sandbox? This action is permanent and cannot be undone.",
+                          onPurgeAllVendors
+                        );
                       }}
                       className="text-[10.5px] font-mono uppercase bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded-md font-bold transition flex items-center gap-1 shrink-0"
                     >
@@ -646,9 +659,11 @@ export default function VendorPortal({
                               <div
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  if (confirm(`Are you sure you want to permanently delete "${v.name}" and all of its listed drop items?`)) {
-                                    onDeleteVendor(v.id);
-                                  }
+                                  triggerConfirm(
+                                    "Delete Vendor Store",
+                                    `Are you sure you want to permanently delete "${v.name}" and all of its listed drop items? This action cannot be undone.`,
+                                    () => onDeleteVendor(v.id)
+                                  );
                                 }}
                                 className="p-1.5 hover:bg-rose-50 text-gray-400 hover:text-rose-600 rounded-lg transition-colors cursor-pointer"
                                 title="Delete Vendor Store"
@@ -1584,9 +1599,11 @@ export default function VendorPortal({
                           </button>
                           <button
                             onClick={() => {
-                              if (confirm(`Are you sure you want to remove "${p.name}"?`)) {
-                                onDeleteProduct(p.id);
-                              }
+                              triggerConfirm(
+                                "Remove Product Drop",
+                                `Are you sure you want to remove "${p.name}"? This will withdraw it from the live catalogue.`,
+                                () => onDeleteProduct(p.id)
+                              );
                             }}
                             className="p-1.5 bg-gray-50 hover:bg-rose-50 text-gray-500 hover:text-rose-600 border border-gray-100 rounded-lg transition"
                             title="Archive / Remove"
@@ -2037,6 +2054,54 @@ export default function VendorPortal({
                 </button>
 
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Custom Confirmation Modal */}
+      <AnimatePresence>
+        {confirmConfig && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs font-sans">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-gray-100 relative overflow-hidden"
+            >
+              <div className="flex items-start gap-4">
+                <div className="p-2.5 bg-rose-50 text-rose-600 rounded-xl">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <div className="flex-1 space-y-2">
+                  <h3 className="font-sans font-black text-sm uppercase text-gray-950 tracking-wide">
+                    {confirmConfig.title}
+                  </h3>
+                  <p className="text-xs text-gray-500 leading-relaxed">
+                    {confirmConfig.message}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setConfirmConfig(null)}
+                  className="flex-grow py-3 px-4 border border-gray-100 hover:bg-gray-50 text-gray-600 rounded-xl text-xs font-mono uppercase font-black tracking-wider transition cursor-pointer"
+                >
+                  No, Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    confirmConfig.onConfirm();
+                    setConfirmConfig(null);
+                  }}
+                  className="flex-grow py-3 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-mono uppercase font-black tracking-wider transition cursor-pointer"
+                >
+                  Yes, Confirm
+                </button>
+              </div>
             </motion.div>
           </div>
         )}
