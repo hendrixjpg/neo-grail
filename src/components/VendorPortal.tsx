@@ -27,6 +27,7 @@ interface VendorPortalProps {
   setView: (view: 'home' | 'shop' | 'cart-checkout') => void;
   onDeleteVendor?: (vendorId: string) => void;
   onPurgeAllVendors?: () => void;
+  user: any | null;
 }
 
 export default function VendorPortal({
@@ -44,6 +45,7 @@ export default function VendorPortal({
   setView,
   onDeleteVendor,
   onPurgeAllVendors,
+  user,
 }: VendorPortalProps) {
   // Tabs: 'dashboard' | 'inventory' | 'orders' | 'profile'
   const [activeTab, setActiveTab] = useState<'dashboard' | 'inventory' | 'orders' | 'profile'>('dashboard');
@@ -571,6 +573,35 @@ export default function VendorPortal({
     }
   };
 
+  // Require customer/VIP account login first to protect data cross-user
+  if (!user) {
+    return (
+      <div className="bg-white text-black min-h-screen py-24 px-4 flex flex-col items-center justify-center font-sans" id="vendor-auth-required-view">
+        <div className="max-w-md w-full text-center space-y-6">
+          <div className="w-16 h-16 bg-zinc-100 text-zinc-950 rounded-full flex items-center justify-center mx-auto border border-zinc-200">
+            <Shield className="w-8 h-8 text-rose-500 animate-pulse" />
+          </div>
+          <h2 className="text-2xl font-sans font-black uppercase text-black tracking-tight">VIP ACCESS ONLY</h2>
+          <p className="text-zinc-500 text-xs leading-relaxed font-sans">
+            The Designer Hub is private. Please sign in or create a User VIP Account in the top-right profile drawer to access or establish your own streetwear labels.
+          </p>
+          <button
+            onClick={() => {
+              setView('home');
+              alert("Click the profile icon in the top right corner of the page to sign in or sign up!");
+            }}
+            className="w-full py-3.5 bg-black hover:bg-zinc-800 text-white font-sans text-xs uppercase font-bold tracking-widest rounded-xl transition duration-200"
+          >
+            GO TO HOME & SIGN IN
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Filter vendors to only display those registered by the current logged-in VIP account
+  const userVendors = vendors.filter(v => v.ownerEmail === user.email);
+
   // If NOT logged in as a vendor, show the beautiful Login & Register Hub
   if (!currentVendor) {
     return (
@@ -601,13 +632,13 @@ export default function VendorPortal({
                     <ArrowLeftRight className="w-5 h-5 text-blue-600" />
                     LOG IN AS ACTIVE VENDOR
                   </h3>
-                  {onPurgeAllVendors && vendors.length > 0 && (
+                  {onPurgeAllVendors && userVendors.length > 0 && (
                     <button
                       onClick={() => {
                         triggerConfirm(
-                          "Purge All Store Data",
-                          "Are you sure you want to delete ALL vendors, products, and clear the database sandbox? This action is permanent and cannot be undone.",
-                          onPurgeAllVendors
+                           "Purge All Store Data",
+                           "Are you sure you want to delete ALL vendors, products, and clear the database? This action is permanent and cannot be undone.",
+                           onPurgeAllVendors
                         );
                       }}
                       className="text-[10.5px] font-mono uppercase bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded-md font-bold transition flex items-center gap-1 shrink-0"
@@ -622,11 +653,11 @@ export default function VendorPortal({
                 </p>
 
                  <div className="space-y-3">
-                  {vendors.length === 0 ? (
+                  {userVendors.length === 0 ? (
                     <div className="text-center py-8 border border-dashed border-gray-200 bg-white rounded-2xl text-gray-400 text-xs font-sans">
-                      No active vendors in directory.
+                      No active vendors in your directory. Register your brand store below!
                     </div>
-                  ) : vendors.map((v) => {
+                  ) : userVendors.map((v) => {
                     const isSelected = authVendorId === v.id;
                     return (
                       <div key={v.id} className="border border-gray-100 rounded-2xl overflow-hidden bg-white transition hover:shadow-sm">

@@ -159,110 +159,6 @@ async function startServer() {
     }
   });
 
-  // --- Stripe Payments ---
-  app.post('/api/stripe/pay', async (req, res) => {
-    try {
-      const { amount, card, orderId } = req.body;
-      if (!amount || !card) {
-        return res.status(400).json({ error: 'Missing amount or card details' });
-      }
-
-      const { cardNumber, cardName, expiryDate, cvv } = card;
-      if (!cardNumber || !expiryDate || !cvv) {
-        return res.status(400).json({ error: 'Missing required card fields' });
-      }
-
-      // Parse Expiry Date (MM/YY)
-      const parts = expiryDate.split('/');
-      const expMonthStr = parts[0]?.trim();
-      let expYearStr = parts[1]?.trim();
-      
-      if (!expMonthStr || !expYearStr || isNaN(parseInt(expMonthStr, 10))) {
-        return res.status(400).json({ error: 'Invalid expiry date format. Expected MM/YY' });
-      }
-      
-      if (expYearStr.length === 2) {
-        expYearStr = '20' + expYearStr;
-      }
-      
-      if (isNaN(parseInt(expYearStr, 10))) {
-        return res.status(400).json({ error: 'Invalid expiry year' });
-      }
-
-      // Initialize Stripe securely on-demand (lazy loading) and handle credential fallbacks gracefully
-      const stripeKey = process.env.STRIPE_SECRET_KEY || 'sk_test_dc64a3de5799095013ce31403ea80b3285f7146d';
-      
-      try {
-        const Stripe = (await import('stripe')).default;
-        const stripe = new Stripe(stripeKey, {
-          apiVersion: '2023-10-16' as any,
-        });
-
-        // Create a payment method or token
-        const token = await stripe.tokens.create({
-          card: {
-            number: cardNumber.replace(/\s+/g, ''),
-            exp_month: expMonthStr,
-            exp_year: expYearStr,
-            cvc: cvv,
-            name: cardName || 'STREETWEAR CLIENT',
-          }
-        });
-
-        // Create a charge or PaymentIntent
-        // Note: Stripe charges accept amounts in cents (e.g. $10.00 is 1000)
-        const amountInCents = Math.round(amount * 100);
-
-        const charge = await stripe.charges.create({
-          amount: amountInCents,
-          currency: 'usd',
-          source: token.id,
-          description: `NEO.GRAIL Order: ${orderId || 'Direct'}`
-        });
-
-        res.json({
-          success: true,
-          chargeId: charge.id,
-          receiptUrl: charge.receipt_url,
-          status: charge.status,
-          mode: 'live'
-        });
-
-      } catch (stripeError: any) {
-        const errMsg = stripeError.message || '';
-        const isCredentialError = 
-          errMsg.toLowerCase().includes('api key') ||
-          errMsg.toLowerCase().includes('apikey') ||
-          errMsg.toLowerCase().includes('unauthorized') ||
-          errMsg.toLowerCase().includes('authentication') ||
-          errMsg.toLowerCase().includes('invalid key');
-
-        if (isCredentialError || stripeKey === 'sk_test_dc64a3de5799095013ce31403ea80b3285f7146d') {
-          console.warn('Stripe key rejected or unauthenticated. Degrading to Sandbox Checkout Simulator:', errMsg);
-          
-          // Simulate latency
-          await new Promise(resolve => setTimeout(resolve, 800));
-
-          return res.json({
-            success: true,
-            chargeId: `ch_sim_${Math.floor(100000 + Math.random() * 900000)}`,
-            receiptUrl: 'https://stripe.com/docs/testing',
-            status: 'succeeded',
-            mode: 'sandbox_simulation',
-            warning: 'Using sandbox checkout simulator due to credential constraints.'
-          });
-        }
-
-        // Rethrow other genuine transaction failures (e.g. card declined)
-        throw stripeError;
-      }
-
-    } catch (error: any) {
-      console.error('Stripe charge error:', error);
-      res.status(500).json({ error: error.message || 'Payment processing failed' });
-    }
-  });
-
   // --- Paystack Payments ---
   app.post('/api/paystack/initialize', async (req, res) => {
     try {
@@ -275,14 +171,14 @@ async function startServer() {
       const amountInPesewas = Math.round(amount * 100); // 1 GHS = 100 Pesewas (same subunit logic)
 
       if (!paystackKey || paystackKey.startsWith('sk_test_paystack_dummy')) {
-        console.warn('Paystack Secret Key is missing or dummy. Using sandbox simulation...');
+        console.warn('Paystack Secret Key is missing or dummy. Using simulated payment...');
         const mockReference = `pstk_sim_${Math.floor(100000 + Math.random() * 900000)}`;
         return res.json({
           success: true,
-          authorizationUrl: `#/paystack-sandbox-simulation?ref=${mockReference}&amt=${amount}&email=${encodeURIComponent(email)}&ord=${orderId || ''}`,
+          authorizationUrl: `#/paystack-simulation?ref=${mockReference}&amt=${amount}&email=${encodeURIComponent(email)}&ord=${orderId || ''}`,
           reference: mockReference,
           accessCode: `access_code_sim_${Math.floor(Math.random() * 1000000)}`,
-          isSandbox: true,
+          isSimulated: true,
           currency: 'GHS',
           amountInGHS: amount
         });
@@ -314,7 +210,7 @@ async function startServer() {
         authorizationUrl: data.data.authorization_url,
         reference: data.data.reference,
         accessCode: data.data.access_code,
-        isSandbox: false,
+        isSimulated: false,
         currency: 'GHS',
         amountInGHS: amount
       });
@@ -339,7 +235,7 @@ async function startServer() {
           reference,
           message: 'Simulated verification successful',
           gateway_response: 'Approved by Simulator',
-          isSandbox: true
+          isSimulated: true
         });
       }
 
@@ -366,7 +262,7 @@ async function startServer() {
         reference: data.data.reference,
         message: data.data.gateway_response,
         gateway_response: data.data.gateway_response,
-        isSandbox: false,
+        isSimulated: false,
         amount: data.data.amount / 100 // return original converted amount in NGN
       });
 

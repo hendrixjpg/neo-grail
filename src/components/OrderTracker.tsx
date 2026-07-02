@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, Search, Package, ClipboardList, Truck, CheckCircle2, 
-  MapPin, Calendar, CreditCard, ChevronRight, ShoppingBag, ArrowRight
+  MapPin, ChevronRight
 } from 'lucide-react';
 import { Order, OrderItemFulfillment } from '../types';
 
@@ -93,10 +93,10 @@ export default function OrderTracker({
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.6 }}
+            animate={{ opacity: 0.4 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black z-[100] backdrop-blur-xs"
+            className="fixed inset-0 bg-black/40 z-[100] backdrop-blur-sm"
             id="tracker-backdrop"
           />
 
@@ -106,23 +106,23 @@ export default function OrderTracker({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
             transition={{ type: 'spring', duration: 0.5 }}
-            className="fixed inset-x-4 bottom-4 md:bottom-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 max-w-2xl w-full bg-white border border-gray-100 rounded-3xl shadow-2xl z-[101] overflow-hidden flex flex-col max-h-[90vh] md:max-h-[85vh]"
+            className="fixed inset-x-4 bottom-4 md:bottom-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 max-w-2xl w-full bg-white border border-zinc-100 rounded-3xl shadow-2xl z-[101] overflow-hidden flex flex-col max-h-[90vh] md:max-h-[85vh]"
             id="order-tracker-modal"
           >
             {/* Modal Header */}
-            <div className="p-6 border-b border-gray-50 flex justify-between items-center bg-gray-50/50">
+            <div className="p-6 border-b border-zinc-100 flex justify-between items-center bg-zinc-50/50">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
+                <div className="p-2.5 bg-black text-white rounded-xl">
                   <Truck className="w-5 h-5" />
                 </div>
                 <div>
                   <h2 className="font-sans font-black text-sm uppercase tracking-wider text-black">Live Order Tracking</h2>
-                  <p className="text-[10px] font-mono uppercase tracking-widest text-gray-400 mt-0.5">Real-time Delivery Pipeline</p>
+                  <p className="text-[10px] font-sans uppercase tracking-widest text-zinc-400 mt-0.5 font-bold">Real-time Delivery Pipeline</p>
                 </div>
               </div>
               <button 
                 onClick={onClose}
-                className="p-1.5 rounded-full hover:bg-gray-100 text-gray-400 hover:text-black transition"
+                className="p-1.5 rounded-full hover:bg-zinc-100 text-zinc-400 hover:text-black transition"
                 aria-label="Close modal"
                 id="tracker-close-btn"
               >
@@ -135,25 +135,25 @@ export default function OrderTracker({
               
               {/* Search Bar Input */}
               <div className="space-y-2">
-                <label className="text-[10px] font-mono uppercase tracking-widest text-gray-400 font-bold block">
-                  Enter Shipment tracking number or Order ID
+                <label className="text-[10px] font-sans uppercase tracking-wider text-zinc-400 font-extrabold block">
+                  Enter shipment tracking number or Order ID
                 </label>
                 <div className="flex gap-2">
                   <div className="relative flex-grow">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
                     <input
                       type="text"
                       placeholder="e.g. NEO-ORD-845210"
                       value={searchId}
                       onChange={(e) => setSearchId(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleTrack(searchId)}
-                      className="w-full bg-gray-50 hover:bg-gray-100/70 focus:bg-white border border-gray-100 focus:border-blue-500 rounded-2xl py-3 pl-10 pr-4 text-xs font-mono uppercase tracking-wider text-black focus:outline-none transition-all"
+                      className="w-full bg-zinc-50 hover:bg-zinc-100/70 focus:bg-white border border-zinc-200 focus:border-black rounded-full py-3.5 pl-10 pr-4 text-xs font-sans font-semibold uppercase tracking-wider text-black focus:outline-none transition-all"
                       id="tracker-search-input"
                     />
                   </div>
                   <button
                     onClick={() => handleTrack(searchId)}
-                    className="bg-black text-white hover:bg-blue-600 font-sans font-bold text-xs uppercase tracking-wider px-5 py-3 rounded-2xl transition duration-300 flex items-center gap-1 shrink-0"
+                    className="bg-black text-white hover:bg-zinc-800 font-sans font-black text-xs uppercase tracking-wider px-6 py-3.5 rounded-full transition duration-300 flex items-center gap-1 shrink-0"
                     id="tracker-submit-btn"
                   >
                     Track
@@ -163,12 +163,12 @@ export default function OrderTracker({
               </div>
 
               {/* Suggestions Chips for Easy Demo Testing */}
-              <div className="p-4 bg-gray-50/50 border border-gray-100 rounded-2xl space-y-2">
-                <span className="text-[9px] font-mono uppercase tracking-widest text-gray-400 font-black block">
+              <div className="p-4 bg-zinc-50/50 border border-zinc-100 rounded-2xl space-y-2.5">
+                <span className="text-[9px] font-sans uppercase tracking-wider text-zinc-400 font-extrabold block">
                   Quick Select Trackable Orders ({orders.length})
                 </span>
                 {orders.length === 0 ? (
-                  <p className="text-[10px] text-gray-400 font-sans italic">
+                  <p className="text-[11px] text-zinc-400 font-sans italic">
                     No orders placed yet. Place an order on checkout to see it here!
                   </p>
                 ) : (
@@ -177,10 +177,10 @@ export default function OrderTracker({
                       <button
                         key={o.id}
                         onClick={() => handleSuggestionClick(o.id)}
-                        className={`text-[10px] font-mono font-bold px-3 py-1.5 rounded-full transition-all border ${
+                        className={`text-[10px] font-sans font-bold px-3 py-1.5 rounded-full transition-all border ${
                           trackedOrder?.id === o.id
-                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                            : 'bg-white text-zinc-600 border-zinc-100 hover:border-zinc-300'
+                            ? 'bg-black text-white border-black'
+                            : 'bg-white text-zinc-600 border-zinc-200 hover:border-black'
                         }`}
                         id={`track-sug-${o.id}`}
                       >
@@ -203,10 +203,10 @@ export default function OrderTracker({
                     id="tracker-result-panel"
                   >
                     {/* Order Meta Info */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 border border-gray-100 rounded-2xl bg-gray-50/20 text-xs">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 border border-zinc-100 rounded-2xl bg-zinc-50/50 text-xs">
                       <div>
-                        <span className="text-[9px] font-mono text-gray-400 uppercase tracking-wider block">Shipment Status</span>
-                        <span className="font-sans font-bold text-blue-600 uppercase mt-0.5 inline-block">
+                        <span className="text-[9px] font-sans text-zinc-400 uppercase tracking-wider block font-bold">Shipment Status</span>
+                        <span className="font-sans font-extrabold text-orange-600 uppercase mt-0.5 inline-block">
                           {trackedOrder.fulfillmentStatuses && trackedOrder.fulfillmentStatuses.length > 0 
                             ? trackedOrder.fulfillmentStatuses[0].status === 'Pending' ? 'ORDERED'
                               : trackedOrder.fulfillmentStatuses[0].status === 'Preparing' ? 'PROCESSING'
@@ -216,26 +216,26 @@ export default function OrderTracker({
                         </span>
                       </div>
                       <div>
-                        <span className="text-[9px] font-mono text-gray-400 uppercase tracking-wider block">Estimated Date</span>
-                        <span className="font-sans font-bold text-black mt-0.5 block">{trackedOrder.date}</span>
+                        <span className="text-[9px] font-sans text-zinc-400 uppercase tracking-wider block font-bold">Estimated Date</span>
+                        <span className="font-sans font-extrabold text-black mt-0.5 block">{trackedOrder.date}</span>
                       </div>
                       <div>
-                        <span className="text-[9px] font-mono text-gray-400 uppercase tracking-wider block">Drop Total</span>
-                        <span className="font-sans font-bold text-black mt-0.5 block">GH₵{trackedOrder.total.toFixed(2)}</span>
+                        <span className="text-[9px] font-sans text-zinc-400 uppercase tracking-wider block font-bold">Total Cost</span>
+                        <span className="font-sans font-extrabold text-black mt-0.5 block">GH₵{trackedOrder.total.toFixed(2)}</span>
                       </div>
                       <div>
-                        <span className="text-[9px] font-mono text-gray-400 uppercase tracking-wider block">Carrier Partner</span>
-                        <span className="font-sans font-bold text-black mt-0.5 block">NEO_POST Ground</span>
+                        <span className="text-[9px] font-sans text-zinc-400 uppercase tracking-wider block font-bold">Carrier Partner</span>
+                        <span className="font-sans font-extrabold text-black mt-0.5 block">NEO.POST Ground</span>
                       </div>
                     </div>
 
                     {/* ITEM FULFILLMENT PROGRESS TIMELINES */}
                     <div className="space-y-5">
-                      <h3 className="text-[10px] font-mono uppercase tracking-widest text-gray-400 font-bold">
+                      <h3 className="text-[10px] font-sans uppercase tracking-wider text-zinc-400 font-extrabold">
                         Shipment Timeline per Item
                       </h3>
 
-                      {trackedOrder.items.map((item, idx) => {
+                      {trackedOrder.items.map((item) => {
                         // Find matching fulfillment status
                         const fulfillStatusObj = trackedOrder.fulfillmentStatuses?.find(
                           s => s.productId === item.product.id && 
@@ -249,11 +249,11 @@ export default function OrderTracker({
                         return (
                           <div 
                             key={`${item.product.id}-${item.selectedSize}-${item.selectedColor.name}`} 
-                            className="p-5 border border-gray-100 rounded-2xl space-y-5"
+                            className="p-5 border border-zinc-100 rounded-2xl space-y-5"
                           >
                             {/* Product Item Summary */}
                             <div className="flex items-center gap-3">
-                              <div className="w-12 h-14 bg-gray-50 border border-gray-100 rounded-lg overflow-hidden shrink-0">
+                              <div className="w-12 h-14 bg-zinc-50 border border-zinc-100 rounded-xl overflow-hidden shrink-0">
                                 <img 
                                   src={item.product.images[0]} 
                                   alt={item.product.name} 
@@ -262,13 +262,13 @@ export default function OrderTracker({
                                 />
                               </div>
                               <div className="min-w-0 flex-grow">
-                                <span className="text-[9px] font-sans font-black tracking-widest text-blue-600 uppercase block">
+                                <span className="text-[9px] font-sans font-extrabold tracking-wider text-zinc-400 uppercase block">
                                   {item.product.vendorName || 'NEO.GRAIL'}
                                 </span>
-                                <h4 className="font-sans font-bold text-xs uppercase text-black truncate">
+                                <h4 className="font-sans font-bold text-xs uppercase text-zinc-900 truncate">
                                   {item.product.name}
                                 </h4>
-                                <div className="flex gap-2 mt-0.5 text-[10px] font-mono text-gray-400">
+                                <div className="flex gap-2 mt-0.5 text-[10px] font-sans font-semibold text-zinc-400 uppercase">
                                   <span>SIZE: {item.selectedSize}</span>
                                   <span>•</span>
                                   <span>QTY: {item.quantity}</span>
@@ -276,7 +276,7 @@ export default function OrderTracker({
                                   <span className="flex items-center gap-1">
                                     COLOR: 
                                     <span 
-                                      className="inline-block w-2.5 h-2.5 rounded-full border border-gray-200" 
+                                      className="inline-block w-2.5 h-2.5 rounded-full border border-zinc-200" 
                                       style={{ backgroundColor: item.selectedColor.value }}
                                     />
                                     {item.selectedColor.name}
@@ -284,7 +284,7 @@ export default function OrderTracker({
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                <span className="text-xs font-mono font-bold text-black">GH₵{item.product.price}</span>
+                                <span className="text-xs font-sans font-extrabold text-black">GH₵{item.product.price}</span>
                               </div>
                             </div>
 
@@ -292,11 +292,11 @@ export default function OrderTracker({
                             <div className="relative pt-2 pb-1">
                               
                               {/* Background Connector Bar */}
-                              <div className="absolute top-7 left-3.5 right-3.5 h-[3px] bg-gray-100 -translate-y-1/2 rounded-full" />
+                              <div className="absolute top-7 left-3.5 right-3.5 h-[3px] bg-zinc-100 -translate-y-1/2 rounded-full" />
 
                               {/* Completed Active Connector Bar */}
                               <div 
-                                className="absolute top-7 left-3.5 h-[3px] bg-blue-600 -translate-y-1/2 rounded-full transition-all duration-700 ease-out" 
+                                className="absolute top-7 left-3.5 h-[3px] bg-black -translate-y-1/2 rounded-full transition-all duration-700 ease-out" 
                                 style={{ 
                                   width: `${(currentStepIndex / (steps.length - 1)) * 100}%`,
                                   maxWidth: 'calc(100% - 28px)'
@@ -309,7 +309,6 @@ export default function OrderTracker({
                                   const StepIcon = step.icon;
                                   const isCompleted = sIdx < currentStepIndex;
                                   const isActive = sIdx === currentStepIndex;
-                                  const isFuture = sIdx > currentStepIndex;
 
                                   return (
                                     <div 
@@ -320,27 +319,27 @@ export default function OrderTracker({
                                       <motion.div
                                         className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-300 border-2 ${
                                           isCompleted 
-                                            ? 'bg-blue-600 border-blue-600 text-white' 
+                                            ? 'bg-black border-black text-white' 
                                             : isActive 
-                                            ? 'bg-white border-blue-600 text-blue-600 shadow-md ring-4 ring-blue-50' 
-                                            : 'bg-white border-gray-100 text-gray-300'
+                                            ? 'bg-white border-black text-black shadow-md ring-4 ring-zinc-50' 
+                                            : 'bg-white border-zinc-100 text-zinc-300'
                                         }`}
                                       >
                                         {isCompleted ? (
-                                          <CheckCircle2 className="w-4 h-4 fill-white text-blue-600" />
+                                          <CheckCircle2 className="w-4 h-4 fill-white text-black" />
                                         ) : (
                                           <StepIcon className="w-4 h-4" />
                                         )}
                                       </motion.div>
 
                                       {/* Node Info */}
-                                      <span className={`text-[10px] font-sans font-bold uppercase tracking-wider mt-2.5 ${
-                                        isActive ? 'text-blue-600 font-extrabold' : isCompleted ? 'text-black' : 'text-gray-400'
+                                      <span className={`text-[10px] font-sans font-extrabold uppercase tracking-wide mt-2.5 ${
+                                        isActive ? 'text-black font-black' : isCompleted ? 'text-zinc-800' : 'text-zinc-400'
                                       }`}>
                                         {step.title}
                                       </span>
-                                      <span className="text-[8px] font-mono text-gray-400 uppercase mt-0.5 tracking-widest leading-none">
-                                        {isActive ? 'In Progress' : isCompleted ? 'Passed' : 'Pending'}
+                                      <span className="text-[8px] font-sans text-zinc-400 font-extrabold uppercase mt-0.5 tracking-wider leading-none">
+                                        {isActive ? 'Active' : isCompleted ? 'Passed' : 'Pending'}
                                       </span>
                                     </div>
                                   );
@@ -354,16 +353,16 @@ export default function OrderTracker({
                     </div>
 
                     {/* Delivery Destination Detail */}
-                    <div className="p-4 border border-gray-100 rounded-2xl space-y-3">
-                      <div className="flex items-center gap-2 text-[10px] font-mono text-gray-400 uppercase tracking-widest font-bold">
-                        <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                    <div className="p-4 border border-zinc-100 rounded-2xl space-y-3">
+                      <div className="flex items-center gap-2 text-[10px] font-sans text-zinc-400 uppercase tracking-wider font-extrabold">
+                        <MapPin className="w-4 h-4 text-black" />
                         <span>Destination Details</span>
                       </div>
-                      <div className="font-sans text-xs text-zinc-600 leading-relaxed pl-5">
-                        <p className="font-bold text-black uppercase">{trackedOrder.shipping.fullName}</p>
+                      <div className="font-sans text-xs text-zinc-600 leading-relaxed pl-6 font-medium">
+                        <p className="font-extrabold text-black uppercase">{trackedOrder.shipping.fullName}</p>
                         <p className="mt-0.5">{trackedOrder.shipping.address}</p>
                         <p>{trackedOrder.shipping.city}, {trackedOrder.shipping.postalCode}, {trackedOrder.shipping.country}</p>
-                        <p className="mt-1 font-mono text-[10px] text-gray-400">{trackedOrder.shipping.phone}</p>
+                        <p className="mt-1 font-sans font-bold text-[10px] text-zinc-400">{trackedOrder.shipping.phone}</p>
                       </div>
                     </div>
 
@@ -376,10 +375,10 @@ export default function OrderTracker({
                     className="p-8 border border-red-50 bg-red-50/10 text-center rounded-2xl"
                     id="tracker-no-result"
                   >
-                    <p className="text-xs font-sans text-red-600 font-bold uppercase tracking-wide">
+                    <p className="text-xs font-sans text-red-600 font-extrabold uppercase tracking-wide">
                       {errorMsg}
                     </p>
-                    <p className="text-[10px] font-sans text-gray-400 mt-1 max-w-sm mx-auto">
+                    <p className="text-[11px] font-sans text-zinc-400 mt-2 max-w-sm mx-auto font-medium">
                       Please double-check your Order ID spacing and formatting. Brand collections must match valid warehouse codes.
                     </p>
                   </motion.div>
@@ -388,15 +387,15 @@ export default function OrderTracker({
                     key="initial-help"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    className="p-10 border border-dashed border-gray-200 text-center rounded-3xl text-gray-400 space-y-3"
+                    className="p-10 border border-dashed border-zinc-200 text-center rounded-3xl text-zinc-400 space-y-3"
                     id="tracker-initial-state"
                   >
-                    <Package className="w-10 h-10 text-gray-200 mx-auto" />
+                    <Package className="w-10 h-10 text-zinc-300 mx-auto" />
                     <div>
-                      <p className="text-xs font-sans text-black font-bold uppercase tracking-wide">
+                      <p className="text-xs font-sans text-black font-extrabold uppercase tracking-wide">
                         READY TO TRANSMIT
                       </p>
-                      <p className="text-[10px] font-sans text-gray-400 mt-1 max-w-sm mx-auto">
+                      <p className="text-[11px] font-sans text-zinc-400 mt-2 max-w-sm mx-auto font-medium">
                         Enter a valid tracking ID code above or select one from the quick suggestions to visualize live fulfillment and transit progress.
                       </p>
                     </div>
@@ -407,7 +406,7 @@ export default function OrderTracker({
             </div>
 
             {/* Modal Footer / Helpful Hint */}
-            <div className="p-4 border-t border-gray-50 bg-gray-50/30 text-center text-[10px] font-mono text-gray-400 uppercase tracking-widest flex justify-between items-center px-6">
+            <div className="p-4 border-t border-zinc-100 bg-zinc-50/30 text-center text-[10px] font-sans text-zinc-400 uppercase tracking-widest flex justify-between items-center px-6 font-bold">
               <span>Carrier Code: NEO_POST</span>
               <span>Secure Encrypted Session</span>
             </div>

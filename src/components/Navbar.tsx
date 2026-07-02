@@ -40,24 +40,26 @@ export default function Navbar({
   };
 
   return (
-    <nav className="sticky top-0 z-50 bg-white/85 backdrop-blur-md border-b border-gray-100 text-black transition-all duration-300">
+    <nav className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-zinc-100 text-black transition-all duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           
           {/* Logo */}
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => handleNavClick('home')} id="nav-logo">
+          <div className="flex items-center gap-2 cursor-pointer font-sans" onClick={() => handleNavClick('home')} id="nav-logo">
             <span className="font-sans font-black tracking-tighter text-2xl uppercase text-black">
               NEO.GRAIL
             </span>
-            <Sparkles className="w-4 h-4 text-blue-600 animate-pulse hidden sm:block" />
+            <span className="hidden sm:block text-[8px] font-mono border border-black bg-black text-white px-2 py-0.5 select-none uppercase tracking-widest font-black">
+              ATHLETICS
+            </span>
           </div>
 
           {/* Desktop Navigation */}
           <div className="hidden md:flex items-center space-x-8">
             <button
               onClick={() => handleNavClick('home')}
-              className={`font-sans tracking-widest text-xs uppercase font-bold transition-all relative py-2 ${
-                currentView === 'home' ? 'text-black' : 'text-gray-400 hover:text-black'
+              className={`font-sans tracking-wide text-xs uppercase font-extrabold transition-all relative py-2 ${
+                currentView === 'home' ? 'text-black' : 'text-zinc-400 hover:text-black'
               }`}
               id="nav-home-btn"
             >
@@ -65,14 +67,14 @@ export default function Navbar({
               {currentView === 'home' && (
                 <motion.div
                   layoutId="activeNavLine"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-black"
                 />
               )}
             </button>
             <button
               onClick={() => handleNavClick('shop')}
-              className={`font-sans tracking-widest text-xs uppercase font-bold transition-all relative py-2 ${
-                currentView === 'shop' ? 'text-black' : 'text-gray-400 hover:text-black'
+              className={`font-sans tracking-wide text-xs uppercase font-extrabold transition-all relative py-2 ${
+                currentView === 'shop' ? 'text-black' : 'text-zinc-400 hover:text-black'
               }`}
               id="nav-shop-btn"
             >
@@ -80,14 +82,14 @@ export default function Navbar({
               {currentView === 'shop' && (
                 <motion.div
                   layoutId="activeNavLine"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-black"
                 />
               )}
             </button>
             <button
               onClick={() => handleNavClick('cart-checkout')}
-              className={`font-sans tracking-widest text-xs uppercase font-bold transition-all relative py-2 ${
-                currentView === 'cart-checkout' ? 'text-black' : 'text-gray-400 hover:text-black'
+              className={`font-sans tracking-wide text-xs uppercase font-extrabold transition-all relative py-2 ${
+                currentView === 'cart-checkout' ? 'text-black' : 'text-zinc-400 hover:text-black'
               }`}
               id="nav-cart-btn"
             >
@@ -95,14 +97,14 @@ export default function Navbar({
               {currentView === 'cart-checkout' && (
                 <motion.div
                   layoutId="activeNavLine"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-black"
                 />
               )}
             </button>
 
             <button
               onClick={onOpenOrderTracker}
-              className="font-sans tracking-widest text-xs uppercase font-bold transition-all relative py-2 text-zinc-500 hover:text-black flex items-center gap-1"
+              className="font-sans tracking-wide text-xs uppercase font-extrabold transition-all relative py-2 text-zinc-400 hover:text-black flex items-center gap-1"
               id="nav-track-btn"
             >
               Track Order
@@ -113,13 +115,13 @@ export default function Navbar({
           <div className="flex items-center space-x-3 sm:space-x-5">
             
             {/* Search Input */}
-            <div className={`relative hidden sm:flex items-center rounded-full bg-gray-50 border transition-all duration-300 px-3 py-1.5 ${
-              isSearchFocused ? 'border-gray-300 w-52 md:w-64' : 'border-gray-100 w-44 md:w-52'
+            <div className={`relative hidden sm:flex items-center rounded-full bg-zinc-100 hover:bg-zinc-200/80 transition-all duration-300 px-4 py-2 ${
+              isSearchFocused ? 'ring-1 ring-black w-56 md:w-72' : 'w-48 md:w-56'
             }`} id="nav-search-container">
-              <Search className="w-4 h-4 text-gray-400 shrink-0" />
+              <Search className="w-4 h-4 text-zinc-500 shrink-0" />
               <input
                 type="text"
-                placeholder="Search collection..."
+                placeholder="Search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onFocus={() => {
@@ -127,12 +129,12 @@ export default function Navbar({
                   if (currentView !== 'shop') setView('shop');
                 }}
                 onBlur={() => setIsSearchFocused(false)}
-                className="ml-2 bg-transparent border-none text-xs text-black focus:outline-none w-full placeholder-gray-400 font-sans"
+                className="ml-2 bg-transparent border-none text-xs text-black focus:outline-none w-full placeholder-zinc-400 font-sans font-medium"
                 id="nav-search-input"
               />
               {searchQuery && (
                 <X
-                  className="w-3.5 h-3.5 text-gray-400 cursor-pointer hover:text-black"
+                  className="w-3.5 h-3.5 text-zinc-500 cursor-pointer hover:text-black"
                   onClick={() => setSearchQuery('')}
                 />
               )}
@@ -147,7 +149,7 @@ export default function Navbar({
                   if (input) input.focus();
                 }, 100);
               }}
-              className="p-1.5 text-gray-400 hover:text-black rounded-full hover:bg-gray-100 transition sm:hidden"
+              className="p-1.5 text-zinc-600 hover:text-black rounded-full hover:bg-zinc-100 transition sm:hidden"
               aria-label="Search"
               id="nav-search-mobile-btn"
             >
@@ -157,13 +159,13 @@ export default function Navbar({
             {/* Wishlist Trigger */}
             <button
               onClick={toggleWishlist}
-              className="relative p-1.5 text-gray-400 hover:text-black rounded-full hover:bg-gray-100 transition"
+              className="relative p-2 text-black hover:text-zinc-600 rounded-full hover:bg-zinc-100 transition"
               aria-label="Wishlist"
               id="nav-wishlist-btn"
             >
               <Heart className="w-5 h-5" />
               {wishlistCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-blue-600 text-white text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center">
+                <span className="absolute top-0 right-0 bg-black text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
                   {wishlistCount}
                 </span>
               )}
@@ -172,13 +174,13 @@ export default function Navbar({
             {/* Cart Trigger */}
             <button
               onClick={toggleCart}
-              className="relative p-1.5 text-gray-400 hover:text-black rounded-full hover:bg-gray-100 transition"
+              className="relative p-2 text-black hover:text-zinc-600 rounded-full hover:bg-zinc-100 transition"
               aria-label="Cart"
               id="nav-cart-trigger-btn"
             >
               <ShoppingBag className="w-5 h-5" />
               {cartCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-black text-white text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center">
+                <span className="absolute top-0 right-0 bg-black text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
                   {cartCount}
                 </span>
               )}
@@ -187,7 +189,7 @@ export default function Navbar({
             {/* User Account Dropdown */}
             <button
               onClick={toggleAccount}
-              className="p-1.5 text-gray-400 hover:text-black rounded-full hover:bg-gray-100 transition"
+              className="p-2 text-black hover:text-zinc-600 rounded-full hover:bg-zinc-100 transition"
               aria-label="Account"
               id="nav-account-btn"
             >
@@ -222,8 +224,8 @@ export default function Navbar({
             <div className="px-4 py-6 space-y-4">
               <button
                 onClick={() => handleNavClick('home')}
-                className={`block w-full text-left font-sans text-xs uppercase font-bold py-2 tracking-widest ${
-                  currentView === 'home' ? 'text-blue-600' : 'text-gray-600 hover:text-black'
+                className={`block w-full text-left font-sans text-xs uppercase font-extrabold py-2 tracking-widest ${
+                  currentView === 'home' ? 'text-black underline underline-offset-4 decoration-2' : 'text-zinc-500 hover:text-black'
                 }`}
                 id="mobile-nav-home-btn"
               >
@@ -231,8 +233,8 @@ export default function Navbar({
               </button>
               <button
                 onClick={() => handleNavClick('shop')}
-                className={`block w-full text-left font-sans text-xs uppercase font-bold py-2 tracking-widest ${
-                  currentView === 'shop' ? 'text-blue-600' : 'text-gray-600 hover:text-black'
+                className={`block w-full text-left font-sans text-xs uppercase font-extrabold py-2 tracking-widest ${
+                  currentView === 'shop' ? 'text-black underline underline-offset-4 decoration-2' : 'text-zinc-500 hover:text-black'
                 }`}
                 id="mobile-nav-shop-btn"
               >
@@ -240,8 +242,8 @@ export default function Navbar({
               </button>
               <button
                 onClick={() => handleNavClick('cart-checkout')}
-                className={`block w-full text-left font-sans text-xs uppercase font-bold py-2 tracking-widest ${
-                  currentView === 'cart-checkout' ? 'text-blue-600' : 'text-gray-600 hover:text-black'
+                className={`block w-full text-left font-sans text-xs uppercase font-extrabold py-2 tracking-widest ${
+                  currentView === 'cart-checkout' ? 'text-black underline underline-offset-4 decoration-2' : 'text-zinc-500 hover:text-black'
                 }`}
                 id="mobile-nav-cart-btn"
               >

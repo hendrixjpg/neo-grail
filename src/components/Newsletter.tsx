@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Sparkles, Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 export default function Newsletter() {
@@ -14,25 +14,23 @@ export default function Newsletter() {
   };
 
   return (
-    <div className="bg-[#FAFAFA] border-y border-gray-100 py-16 sm:py-20" id="newsletter-section">
+    <div className="bg-zinc-50 border-y border-zinc-100 py-20 sm:py-24" id="newsletter-section">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
         
-        {/* Animated small badge */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-blue-50 border border-blue-100 rounded-full mb-6">
-          <Sparkles className="w-3 h-3 text-blue-600" />
-          <span className="text-[10px] font-mono uppercase tracking-widest text-blue-600 font-bold">
-            SECURE FIRST ACCESS
+        {/* Elegant small badge */}
+        <div className="inline-flex items-center gap-2 px-3 py-1 bg-black text-white rounded-full mb-6">
+          <span className="text-[9px] font-sans uppercase tracking-widest font-black">
+            MEMBERS ONLY ACCESS
           </span>
         </div>
 
         {/* Large Headline */}
-        <h2 className="text-3xl sm:text-5xl font-sans font-black tracking-tighter uppercase text-black mb-4">
-          Never Miss A Drop.
+        <h2 className="text-3xl sm:text-5xl font-sans font-black tracking-tighter uppercase text-zinc-950 mb-4">
+          BECOME A MEMBER
         </h2>
         
-        <p className="max-w-lg mx-auto text-gray-500 text-xs sm:text-sm tracking-wide leading-relaxed mb-8">
-          Join our global streetwear community. Get priority SMS/Email alerts for limited-release drops, 
-          exclusive archives, and members-only lookbook previews.
+        <p className="max-w-md mx-auto text-zinc-500 text-sm tracking-tight leading-relaxed mb-8 font-sans font-medium">
+          Join the collective to unlock exclusive athletic releases, priority streetwear drops, and early lookbook access.
         </p>
 
         <AnimatePresence mode="wait">
@@ -43,7 +41,7 @@ export default function Newsletter() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onSubmit={handleSubscribe}
-              className="max-w-md mx-auto flex items-center bg-white border border-gray-100 rounded-2xl p-1.5 focus-within:border-gray-300 transition-all duration-300"
+              className="max-w-md mx-auto flex items-center bg-white border border-zinc-200 rounded-full p-1.5 focus-within:border-black focus-within:ring-1 focus-within:ring-black transition-all duration-300"
               id="newsletter-form"
             >
               <input
@@ -51,27 +49,27 @@ export default function Newsletter() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email for drop alerts..."
-                className="flex-grow bg-transparent border-none text-xs text-black placeholder-gray-400 px-4 focus:outline-none font-sans"
+                placeholder="Enter your email address"
+                className="flex-grow bg-transparent border-none text-xs text-black placeholder-zinc-400 px-4 focus:outline-none font-sans font-medium"
               />
               <button
                 type="submit"
-                className="p-3.5 bg-black text-white hover:bg-blue-600 rounded-xl transition duration-300 flex items-center justify-center shrink-0"
+                className="py-2.5 px-6 bg-black text-white hover:bg-zinc-800 rounded-full transition duration-300 flex items-center justify-center shrink-0 font-sans text-xs uppercase font-extrabold tracking-wider"
                 aria-label="Subscribe"
               >
-                <ArrowRight className="w-4 h-4" />
+                Sign Up
               </button>
             </motion.form>
           ) : (
             <motion.div
               key="newsletter-success"
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="max-w-md mx-auto p-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 text-xs font-mono uppercase tracking-widest flex items-center justify-center gap-2"
+              className="max-w-md mx-auto p-4 rounded-full bg-black text-white text-xs font-sans uppercase tracking-wider flex items-center justify-center gap-2"
               id="newsletter-success-msg"
             >
-              <Check className="w-4 h-4" />
-              Secure: Email locked in. Prepare for the next Drop.
+              <Check className="w-4 h-4 text-emerald-400" />
+              WELCOME TO THE COLLECTIVE. ACCESS CONFIRMED.
             </motion.div>
           )}
         </AnimatePresence>

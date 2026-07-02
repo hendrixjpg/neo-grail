@@ -77,8 +77,9 @@ export default function CartCheckout({
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
   // Paystack states
-  const [paymentGateway, setPaymentGateway] = useState<'stripe' | 'paystack'>('stripe');
+  const [paymentGateway, setPaymentGateway] = useState<'paystack'>('paystack');
   const [paystackReference, setPaystackReference] = useState<string | null>(null);
+  const [paystackAuthUrl, setPaystackAuthUrl] = useState<string | null>(null);
   const [showPaystackSimulation, setShowPaystackSimulation] = useState(false);
   const [paystackSimulatedAmount, setPaystackSimulatedAmount] = useState<number>(0);
   const [paystackCheckingStatus, setPaystackCheckingStatus] = useState(false);
@@ -87,8 +88,8 @@ export default function CartCheckout({
 
   // Financial metrics
   const subtotal = cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0);
-  const shippingCost = subtotal > 200 || subtotal === 0 ? 0 : 15;
-  const grandTotal = subtotal + shippingCost;
+  const shippingCost = 0;
+  const grandTotal = subtotal;
 
   const handleQtyChange = (index: number, quantity: number) => {
     if (quantity < 1) return;
@@ -133,6 +134,8 @@ export default function CartCheckout({
     }
     setPaystackSuccessOrderId(orderId);
     setShowPaystackSuccessModal(true);
+    setPaystackAuthUrl(null);
+    setPaystackReference(null);
     setStep('success');
     onClearCart();
   };
@@ -159,71 +162,20 @@ export default function CartCheckout({
   const handlePaymentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (paymentGateway === 'paystack') {
-      setIsProcessingPayment(true);
-      setPaymentError(null);
-      const orderId = `NEO-ORD-${Math.floor(100000 + Math.random() * 900000)}`;
-
-      try {
-        const response = await fetch('/api/paystack/initialize', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            amount: grandTotal,
-            email: shipping.email || 'customer@neograil.com',
-            orderId,
-          }),
-        });
-
-        const resData = await response.json();
-
-        if (!response.ok) {
-          throw new Error(resData.error || 'Failed to initialize Paystack transaction');
-        }
-
-        setPaystackReference(resData.reference);
-
-        if (resData.isSandbox) {
-          // Trigger the beautiful interactive simulated sandbox portal within our React view!
-          setPaystackSimulatedAmount(resData.amountInGHS);
-          setShowPaystackSimulation(true);
-        } else {
-          // Open real Paystack Checkout window
-          window.open(resData.authorizationUrl, '_blank');
-          // Update message/state to prompt user
-          setPaymentError('A secure checkout window has been opened. Once you complete payment, please verify below.');
-        }
-      } catch (err: any) {
-        console.error('Paystack transaction error:', err);
-        setPaymentError(err.message || 'Paystack payment initialization failed.');
-      } finally {
-        setIsProcessingPayment(false);
-      }
-      return;
-    }
-
-    // Default Stripe payment flow
-    if (!payment.cardNumber || !payment.cardName || !payment.expiryDate || !payment.cvv) {
-      alert("Please enter your billing information.");
-      return;
-    }
-
     setIsProcessingPayment(true);
     setPaymentError(null);
-
+    setPaystackAuthUrl(null);
     const orderId = `NEO-ORD-${Math.floor(100000 + Math.random() * 900000)}`;
 
     try {
-      const response = await fetch('/api/stripe/pay', {
+      const response = await fetch('/api/paystack/initialize', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           amount: grandTotal,
-          card: payment,
+          email: shipping.email || 'customer@neograil.com',
           orderId,
         }),
       });
@@ -231,46 +183,33 @@ export default function CartCheckout({
       const resData = await response.json();
 
       if (!response.ok) {
-        throw new Error(resData.error || 'Payment processing failed. Please check your card credentials.');
+        throw new Error(resData.error || 'Failed to initialize Paystack transaction');
       }
 
-      // Initialize fulfillment status for each item in the order
-      const initialFulfillments = cart.map(item => ({
-        productId: item.product.id,
-        size: item.selectedSize,
-        colorName: item.selectedColor.name,
-        status: 'Pending' as const
-      }));
+      setPaystackReference(resData.reference);
 
-      // Process order simulation with Stripe Transaction metadata!
-      const mockOrder: Order = {
-        id: orderId,
-        items: [...cart],
-        shipping: { ...shipping },
-        subtotal,
-        shippingCost,
-        total: grandTotal,
-        date: new Date().toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        }),
-        fulfillmentStatuses: initialFulfillments
-      };
-
-      if (!useSavedCard && saveNewCard && onSavePaymentMethod) {
-        onSavePaymentMethod(payment);
+      if (resData.isSimulated) {
+        // Trigger the beautiful interactive simulated portal within our React view!
+        setPaystackSimulatedAmount(resData.amountInGHS);
+        setShowPaystackSimulation(true);
+      } else {
+        setPaystackAuthUrl(resData.authorizationUrl);
+        // Safely try to open checkout in a popup, without throwing on block
+        try {
+          const popup = window.open(resData.authorizationUrl, '_blank');
+          if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+            setPaymentError('The checkout window was blocked by your browser. Please use the "OPEN SECURE PAYMENT WINDOW" button below to proceed.');
+          } else {
+            setPaymentError('A secure checkout window has been opened. Once you complete payment, please verify below.');
+          }
+        } catch (popupErr) {
+          console.warn('Error opening window:', popupErr);
+          setPaymentError('The checkout window could not open automatically. Please click the "OPEN SECURE PAYMENT WINDOW" button below to proceed.');
+        }
       }
-
-      setPlacedOrder(mockOrder);
-      if (onPlaceOrder) {
-        onPlaceOrder(mockOrder);
-      }
-      setStep('success');
-      onClearCart();
     } catch (err: any) {
-      console.error('Stripe payment flow error:', err);
-      setPaymentError(err.message || 'An error occurred during payment verification.');
+      console.error('Paystack transaction error:', err);
+      setPaymentError(err.message || 'Paystack payment initialization failed.');
     } finally {
       setIsProcessingPayment(false);
     }
@@ -289,18 +228,18 @@ export default function CartCheckout({
         
         {/* Step Progress Flag Bar */}
         <div className="max-w-xl mx-auto mb-12" id="checkout-progress-bar">
-          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-2 font-bold">
-            <span className={step === 'cart' ? 'text-black font-black' : ''}>01 Bag</span>
-            <span className={step === 'shipping' ? 'text-black font-black' : ''}>02 Despatch</span>
-            <span className={step === 'payment' ? 'text-black font-black' : ''}>03 Payment</span>
-            <span className={step === 'success' ? 'text-blue-600 font-black' : ''}>04 Confirmed</span>
+          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-zinc-400 mb-2 font-bold">
+            <span className={step === 'cart' ? 'text-black font-black underline decoration-2 underline-offset-4' : ''}>01 Bag</span>
+            <span className={step === 'shipping' ? 'text-black font-black underline decoration-2 underline-offset-4' : ''}>02 Despatch</span>
+            <span className={step === 'payment' ? 'text-black font-black underline decoration-2 underline-offset-4' : ''}>03 Payment</span>
+            <span className={step === 'success' ? 'text-black font-black underline decoration-2 underline-offset-4' : ''}>04 Confirmed</span>
           </div>
-          <div className="h-1 bg-gray-100 rounded-full overflow-hidden">
+          <div className="h-2 bg-zinc-100 border border-black rounded-none overflow-hidden">
             <motion.div
               initial={{ width: '25%' }}
               animate={{ width: getStepProgressWidth() }}
               transition={{ duration: 0.3 }}
-              className="h-full bg-blue-600"
+              className="h-full bg-black"
             />
           </div>
         </div>
@@ -435,14 +374,6 @@ export default function CartCheckout({
                       <span className="text-black font-mono">GH₵{subtotal}</span>
                     </div>
                     <div className="flex justify-between text-xs font-sans text-gray-400 font-medium">
-                      <span>Express Shipping</span>
-                      {shippingCost === 0 ? (
-                        <span className="text-blue-600 font-mono font-bold uppercase">FREE OVER GH₵200</span>
-                      ) : (
-                        <span className="text-black font-mono">GH₵{shippingCost}</span>
-                      )}
-                    </div>
-                    <div className="flex justify-between text-xs font-sans text-gray-400 font-medium">
                       <span>Estimated Taxes</span>
                       <span className="text-blue-600 font-mono uppercase font-bold">INCLUDED</span>
                     </div>
@@ -456,22 +387,22 @@ export default function CartCheckout({
                   {cart.length > 0 && (
                     <button
                       onClick={() => setStep('shipping')}
-                      className="w-full py-4 bg-black hover:bg-blue-600 text-white font-sans text-xs uppercase font-bold tracking-widest rounded-xl transition duration-300 flex items-center justify-center gap-2 shadow-lg shadow-black/10"
+                      className="w-full py-4 bg-black hover:bg-zinc-900 text-white font-mono text-xs uppercase font-bold tracking-widest rounded-none border border-black transition duration-300 flex items-center justify-center gap-2"
                       id="cart-proceed-shipping-btn"
                     >
-                      PROCEED TO DELIVERY
+                      PROCEED TO DESPATCH
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   )}
 
                   {/* Trust guarantees badge */}
-                  <div className="space-y-3.5 border-t border-gray-100 pt-6">
-                    <div className="flex items-center gap-2.5 text-[10px] font-sans text-gray-400 uppercase tracking-wide font-bold">
-                      <Lock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                  <div className="space-y-3.5 border-t border-black pt-6">
+                    <div className="flex items-center gap-2.5 text-[9px] font-mono text-zinc-500 uppercase tracking-wide font-bold">
+                      <Lock className="w-3.5 h-3.5 text-black shrink-0" />
                       <span>SECURE 256-BIT SSL BILLING DATA</span>
                     </div>
-                    <div className="flex items-center gap-2.5 text-[10px] font-sans text-gray-400 uppercase tracking-wide font-bold">
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <div className="flex items-center gap-2.5 text-[9px] font-mono text-zinc-500 uppercase tracking-wide font-bold">
+                      <ShieldCheck className="w-3.5 h-3.5 text-black shrink-0" />
                       <span>GENUINE VERIFIED AUTHENTICITY</span>
                     </div>
                   </div>
@@ -492,9 +423,9 @@ export default function CartCheckout({
             >
               {/* Form Input Section */}
               <div className="lg:col-span-8">
-                <div className="bg-white border border-gray-100 rounded-3xl p-6 sm:p-8 shadow-sm">
+                <div className="bg-white border border-black rounded-none p-6 sm:p-8">
                   <h2 className="text-xl font-sans font-black uppercase tracking-tight mb-6 text-black">
-                    Despatch & Delivery Details
+                    Despatch Registry Details
                   </h2>
                   <form onSubmit={handleShippingSubmit} className="space-y-5">
                     
@@ -655,10 +586,6 @@ export default function CartCheckout({
                       <span>Subtotal</span>
                       <span className="font-mono text-black font-bold">GH₵{subtotal}</span>
                     </div>
-                    <div className="flex justify-between text-xs text-gray-400">
-                      <span>Express Shipping</span>
-                      <span className="font-mono text-blue-600 font-bold">{shippingCost === 0 ? "FREE" : `GH₵${shippingCost}`}</span>
-                    </div>
                     <div className="flex justify-between text-sm font-sans font-bold text-black pt-2 border-t border-gray-100">
                       <span>Grand Total</span>
                       <span className="font-mono text-black font-black text-sm">GH₵{grandTotal}</span>
@@ -678,312 +605,100 @@ export default function CartCheckout({
               exit={{ opacity: 0, y: -15 }}
               className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12"
             >
-              {/* Payment details inputs & virtual animated credit card */}
+              {/* Payment details inputs */}
               <div className="lg:col-span-8 space-y-6">
                 
-                {/* Visual Credit Card Component */}
-                <div className="bg-gradient-to-br from-gray-900 via-black to-gray-800 border border-gray-800 p-6 sm:p-8 rounded-3xl relative overflow-hidden shadow-xl" id="virtual-credit-card">
-                  <div className="absolute top-0 right-0 w-44 h-44 bg-blue-600/10 blur-3xl rounded-full" />
-                  <div className="flex justify-between items-start mb-10">
-                    <div className="text-xs font-mono tracking-widest text-gray-400 font-bold">NEO.GRAIL PREMIUM VIP</div>
-                    <CreditCard className="w-8 h-8 text-white opacity-80" />
-                  </div>
-                  
-                  {/* Card number representation */}
-                  <div className="text-lg sm:text-2xl font-mono tracking-widest text-white mb-6">
-                    {payment.cardNumber || '••••  ••••  ••••  ••••'}
-                  </div>
-
-                  <div className="flex justify-between items-end">
-                    <div>
-                      <div className="text-[9px] font-mono text-gray-500 uppercase tracking-widest font-bold">Cardholder</div>
-                      <div className="text-xs sm:text-sm font-sans font-bold text-white uppercase tracking-wider">
-                        {payment.cardName || 'YOUR FULL NAME'}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[9px] font-mono text-gray-500 uppercase tracking-widest text-right font-bold">Expires</div>
-                      <div className="text-xs sm:text-sm font-mono text-white text-right">
-                        {payment.expiryDate || 'MM/YY'}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
                 {/* Form Inputs card */}
                 <div className="bg-white border border-gray-100 rounded-3xl p-6 sm:p-8 shadow-sm">
                   <h2 className="text-xl font-sans font-black uppercase tracking-tight mb-6 text-black">
                     Secure 256-Bit Payment Gateway
                   </h2>
 
-                  {/* Payment Gateway Toggle */}
-                  <div className="mb-8 p-1 bg-gray-50 rounded-2xl border border-gray-100 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentGateway('stripe')}
-                      className={`flex-1 py-3 px-4 rounded-xl font-sans text-xs uppercase tracking-wider font-bold flex items-center justify-center gap-2 transition ${
-                        paymentGateway === 'stripe'
-                          ? 'bg-black text-white shadow-md shadow-black/10'
-                          : 'text-gray-400 hover:text-black'
-                      }`}
-                    >
-                      <CreditCard className="w-4 h-4" />
-                      Global Card (Stripe)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentGateway('paystack')}
-                      className={`flex-1 py-3 px-4 rounded-xl font-sans text-xs uppercase tracking-wider font-bold flex items-center justify-center gap-2 transition ${
-                        paymentGateway === 'paystack'
-                          ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/10'
-                          : 'text-gray-400 hover:text-emerald-500'
-                      }`}
-                    >
-                      <Check className="w-4 h-4 text-emerald-400" />
-                      African Checkout (Paystack)
-                    </button>
-                  </div>
+                  <form onSubmit={handlePaymentSubmit} className="space-y-5">
+                    
+                    <div className="space-y-6">
+                      <div className="p-6 bg-emerald-50/50 border border-emerald-100 rounded-2xl space-y-4">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2.5 bg-emerald-500 rounded-xl text-white">
+                            <Check className="w-5 h-5 stroke-[3]" />
+                          </div>
+                          <div>
+                            <h3 className="text-xs font-sans font-bold uppercase tracking-wider text-emerald-950">
+                              Paystack Africa Checkout
+                            </h3>
+                            <p className="text-[10px] font-mono text-emerald-700/80 uppercase">
+                              Mobile Money, Banks & USSD
+                            </p>
+                          </div>
+                        </div>
+                        
+                        <p className="text-xs text-emerald-900/80 font-sans leading-relaxed">
+                          Paystack is a leading payment processor across Africa. You can pay securely in local currencies (GHS, etc.) with real-time, zero-delay clearance.
+                        </p>
 
-                  {paymentGateway === 'stripe' && savedPaymentMethods.length > 0 && (
-                    <div className="mb-6 pb-6 border-b border-gray-100">
-                      <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-3 font-bold">
-                        Payment Method Selection
-                      </label>
-                      <div className="flex gap-4">
-                        <button
-                          type="button"
-                          onClick={() => setUseSavedCard(true)}
-                          className={`flex-1 py-3 px-4 rounded-xl font-sans text-xs uppercase tracking-wider font-bold border transition ${
-                            useSavedCard
-                              ? 'bg-black text-white border-black shadow-md shadow-black/10'
-                              : 'bg-gray-50 text-gray-400 border-gray-100 hover:text-black hover:border-gray-200'
-                          }`}
-                        >
-                          Use Saved Card
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUseSavedCard(false);
-                            setPayment({ cardNumber: '', cardName: '', expiryDate: '', cvv: '' });
-                          }}
-                          className={`flex-1 py-3 px-4 rounded-xl font-sans text-xs uppercase tracking-wider font-bold border transition ${
-                            !useSavedCard
-                              ? 'bg-black text-white border-black shadow-md shadow-black/10'
-                              : 'bg-gray-50 text-gray-400 border-gray-100 hover:text-black hover:border-gray-200'
-                          }`}
-                        >
-                          New Credit Card
-                        </button>
+                        <div className="pt-2 border-t border-emerald-100/60 flex justify-between text-xs font-sans">
+                          <span className="text-emerald-800">Processing Mode:</span>
+                          <span className="font-mono text-emerald-950 font-bold">GHS Native Settlement</span>
+                        </div>
+                        <div className="flex justify-between text-xs font-sans font-bold text-emerald-950 pt-1">
+                          <span>Amount in GHS:</span>
+                          <span className="font-mono">GH₵{grandTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        </div>
                       </div>
 
-                      {useSavedCard && (
-                        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {savedPaymentMethods.map((method) => {
-                            const last4 = method.cardNumber.replace(/\s/g, '').slice(-4);
-                            const isSelected = selectedCardId === method.id;
-                            return (
-                              <button
-                                key={method.id}
-                                type="button"
-                                onClick={() => setSelectedCardId(method.id)}
-                                className={`p-4 rounded-xl border text-left flex items-center gap-3 transition ${
-                                  isSelected
-                                    ? 'bg-blue-50/50 border-blue-600 shadow-sm'
-                                    : 'bg-gray-50/50 border-gray-100 hover:border-gray-200'
-                                }`}
-                              >
-                                <CreditCard className={`w-5 h-5 shrink-0 ${isSelected ? 'text-blue-600' : 'text-gray-400'}`} />
-                                <div className="min-w-0">
-                                  <span className={`block text-xs font-sans font-bold uppercase tracking-wider ${isSelected ? 'text-blue-600' : 'text-black'}`}>
-                                    •••• {last4}
-                                  </span>
-                                  <span className="block text-[9px] font-mono text-gray-400 mt-0.5 uppercase truncate">
-                                    {method.cardName} &bull; {method.expiryDate}
-                                  </span>
-                                </div>
-                              </button>
-                            );
-                          })}
+                      <div>
+                        <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-2 font-bold">
+                          Billing Email Address *
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          value={shipping.email}
+                          onChange={(e) => setShipping({ ...shipping, email: e.target.value })}
+                          className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs text-black focus:outline-none focus:border-emerald-600 font-sans"
+                          placeholder="customer@neograil.com"
+                        />
+                        <p className="text-[10px] text-gray-400 font-sans mt-1">
+                          Paystack requires a valid email to process and send your checkout receipt.
+                        </p>
+                      </div>
+
+                      {paystackReference && (
+                        <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl space-y-3">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+                            <p className="text-[11px] font-sans font-bold text-blue-900 uppercase tracking-wider">
+                              Payment Session Initialized
+                            </p>
+                          </div>
+                          <p className="text-[11px] text-blue-700/90 font-sans leading-relaxed">
+                            Reference: <code className="font-mono font-bold bg-blue-100/50 px-1.5 py-0.5 rounded text-blue-950">{paystackReference}</code>
+                          </p>
+                          
+                          {paystackAuthUrl && (
+                            <a
+                              href={paystackAuthUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-sans text-center text-[10px] uppercase font-bold tracking-widest rounded-lg transition shadow-md shadow-emerald-600/15"
+                            >
+                              OPEN SECURE PAYMENT WINDOW
+                            </a>
+                          )}
+
+                          {!showPaystackSimulation && (
+                            <button
+                              type="button"
+                              onClick={() => handleVerifyPaystack(paystackReference, `NEO-ORD-${Math.floor(100000 + Math.random() * 900000)}`)}
+                              disabled={paystackCheckingStatus}
+                              className="w-full py-2.5 bg-blue-600 text-white hover:bg-blue-700 font-sans text-[10px] uppercase font-bold tracking-widest rounded-lg flex items-center justify-center gap-2 transition"
+                            >
+                              {paystackCheckingStatus ? 'VERIFYING...' : 'VERIFY TRANSACTION STATUS'}
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
-                  )}
-
-                  <form onSubmit={handlePaymentSubmit} className="space-y-5">
-                    
-                    {paymentGateway === 'paystack' ? (
-                      <div className="space-y-6">
-                        <div className="p-6 bg-emerald-50/50 border border-emerald-100 rounded-2xl space-y-4">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2.5 bg-emerald-500 rounded-xl text-white">
-                              <Check className="w-5 h-5 stroke-[3]" />
-                            </div>
-                            <div>
-                              <h3 className="text-xs font-sans font-bold uppercase tracking-wider text-emerald-950">
-                                Paystack Africa Checkout
-                              </h3>
-                              <p className="text-[10px] font-mono text-emerald-700/80 uppercase">
-                                Cards, Banks, USSD & Mobile Money
-                              </p>
-                            </div>
-                          </div>
-                          
-                          <p className="text-xs text-emerald-900/80 font-sans leading-relaxed">
-                            Paystack is a leading payment processor across Africa. You can pay securely in local currencies (GHS, etc.) with real-time, zero-delay clearance.
-                          </p>
-
-                          <div className="pt-2 border-t border-emerald-100/60 flex justify-between text-xs font-sans">
-                            <span className="text-emerald-800">Processing Mode:</span>
-                            <span className="font-mono text-emerald-950 font-bold">GHS Native Settlement</span>
-                          </div>
-                          <div className="flex justify-between text-xs font-sans font-bold text-emerald-950 pt-1">
-                            <span>Amount in GHS:</span>
-                            <span className="font-mono">GH₵{grandTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-2 font-bold">
-                            Billing Email Address *
-                          </label>
-                          <input
-                            type="email"
-                            required
-                            value={shipping.email}
-                            onChange={(e) => setShipping({ ...shipping, email: e.target.value })}
-                            className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs text-black focus:outline-none focus:border-emerald-600 font-sans"
-                            placeholder="customer@neograil.com"
-                          />
-                          <p className="text-[10px] text-gray-400 font-sans mt-1">
-                            Paystack requires a valid email to process and send your checkout receipt.
-                          </p>
-                        </div>
-
-                        {paystackReference && (
-                          <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl space-y-3">
-                            <div className="flex items-center gap-2">
-                              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-                              <p className="text-[11px] font-sans font-bold text-blue-900 uppercase tracking-wider">
-                                Payment Session Initialized
-                              </p>
-                            </div>
-                            <p className="text-[11px] text-blue-700/90 font-sans leading-relaxed">
-                              Reference: <code className="font-mono font-bold bg-blue-100/50 px-1.5 py-0.5 rounded text-blue-950">{paystackReference}</code>
-                            </p>
-                            
-                            {!showPaystackSimulation && (
-                              <button
-                                type="button"
-                                onClick={() => handleVerifyPaystack(paystackReference, `NEO-ORD-${Math.floor(100000 + Math.random() * 900000)}`)}
-                                disabled={paystackCheckingStatus}
-                                className="w-full py-2.5 bg-blue-600 text-white hover:bg-blue-700 font-sans text-[10px] uppercase font-bold tracking-widest rounded-lg flex items-center justify-center gap-2 transition"
-                              >
-                                {paystackCheckingStatus ? 'VERIFYING...' : 'VERIFY TRANSACTION STATUS'}
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      useSavedCard ? (
-                        <div className="p-5 border border-dashed border-gray-100 rounded-2xl bg-gray-50/50 flex flex-col items-center text-center justify-center">
-                          <ShieldCheck className="w-8 h-8 text-blue-600 mb-2" />
-                          <h4 className="text-xs font-sans font-bold uppercase text-black mb-1">
-                            Saved Card Auto-Filled
-                          </h4>
-                          <p className="text-[11px] text-gray-400 font-sans max-w-xs">
-                            Your saved card is securely selected. Check details on the virtual card above. Click place order to finalize.
-                          </p>
-                        </div>
-                      ) : (
-                        <>
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-2 font-bold">
-                              Credit Card Number *
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              maxLength={19}
-                              value={payment.cardNumber}
-                              onChange={(e) => {
-                                const val = e.target.value.replace(/\s?/g, '').replace(/(\d{4})/g, '$1 ').trim();
-                                setPayment({ ...payment, cardNumber: val });
-                              }}
-                              className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs text-black focus:outline-none focus:border-blue-600 font-mono"
-                              placeholder="4111  2222  3333  4444"
-                            />
-                          </div>
-
-
-                        <div>
-                          <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-2 font-bold">
-                            Cardholder Name *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={payment.cardName}
-                            onChange={(e) => setPayment({ ...payment, cardName: e.target.value })}
-                            className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs text-black focus:outline-none focus:border-blue-600 font-sans"
-                            placeholder="Noah Westwood"
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-2 font-bold">
-                              Expiry Date (MM/YY) *
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              maxLength={5}
-                              value={payment.expiryDate}
-                              onChange={(e) => {
-                                let val = e.target.value;
-                                if (val.length === 2 && !val.includes('/')) {
-                                  val += '/';
-                                }
-                                setPayment({ ...payment, expiryDate: val });
-                              }}
-                              className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs text-black focus:outline-none focus:border-blue-600 font-mono"
-                              placeholder="12/28"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-2 font-bold">
-                              CVV Code *
-                            </label>
-                            <input
-                              type="password"
-                              required
-                              maxLength={4}
-                              value={payment.cvv}
-                              onChange={(e) => setPayment({ ...payment, cvv: e.target.value })}
-                              className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs text-black focus:outline-none focus:border-blue-600 font-mono"
-                              placeholder="•••"
-                            />
-                          </div>
-                        </div>
-
-                        {onSavePaymentMethod && (
-                          <div className="flex items-center gap-2 pt-1">
-                            <input
-                              type="checkbox"
-                              id="save-new-card-checkbox"
-                              checked={saveNewCard}
-                              onChange={(e) => setSaveNewCard(e.target.checked)}
-                              className="w-4 h-4 text-blue-600 border-gray-200 rounded focus:ring-blue-500"
-                            />
-                            <label htmlFor="save-new-card-checkbox" className="text-xs text-gray-500 font-sans select-none cursor-pointer">
-                              Save card in Payment Vault for future copping
-                            </label>
-                          </div>
-                        )}
-                      </>
-                    ))}
 
                     {paymentError && (
                       <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-600 text-xs font-sans flex items-center gap-2">
@@ -1004,11 +719,7 @@ export default function CartCheckout({
                        <button
                         type="submit"
                         disabled={isProcessingPayment}
-                        className={`flex-grow py-3.5 text-white disabled:bg-zinc-700 disabled:text-zinc-400 disabled:cursor-not-allowed transition duration-300 font-sans text-xs uppercase font-bold tracking-widest rounded-xl flex items-center justify-center gap-2 ${
-                          paymentGateway === 'paystack'
-                            ? 'bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-600/10'
-                            : 'bg-black hover:bg-blue-600 shadow-lg shadow-black/10'
-                        }`}
+                        className="flex-grow py-3.5 text-white disabled:bg-zinc-700 disabled:text-zinc-400 disabled:cursor-not-allowed transition duration-300 font-sans text-xs uppercase font-bold tracking-widest rounded-xl flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-600/10"
                         id="payment-place-order-btn"
                       >
                         {isProcessingPayment ? (
@@ -1017,17 +728,10 @@ export default function CartCheckout({
                             <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                           </>
                         ) : (
-                          paymentGateway === 'paystack' ? (
-                            <>
-                              INITIALIZE CHECKOUT (GH₵{grandTotal.toLocaleString()})
-                              <ArrowRight className="w-4 h-4" />
-                            </>
-                          ) : (
-                            <>
-                              PLACE ORDER OF GH₵{grandTotal}
-                              <ShieldCheck className="w-4 h-4" />
-                            </>
-                          )
+                          <>
+                            INITIALIZE CHECKOUT (GH₵{grandTotal.toLocaleString()})
+                            <ArrowRight className="w-4 h-4" />
+                          </>
                         )}
                       </button>
                     </div>
@@ -1117,10 +821,6 @@ export default function CartCheckout({
                     <span>Bag Subtotal</span>
                     <span className="font-mono text-black font-bold">GH₵{placedOrder.subtotal}</span>
                   </div>
-                  <div className="flex justify-between text-xs text-gray-400">
-                    <span>Express Despatch</span>
-                    <span className="font-mono text-blue-600 font-bold">{placedOrder.shippingCost === 0 ? "FREE" : `GH₵${placedOrder.shippingCost}`}</span>
-                  </div>
                   <div className="flex justify-between text-sm font-sans font-black text-black pt-2 border-t border-gray-100">
                     <span>Total Charged</span>
                     <span className="font-mono text-blue-600 text-base font-black">GH₵{placedOrder.total}</span>
@@ -1163,7 +863,7 @@ export default function CartCheckout({
           )}
         </AnimatePresence>
 
-        {/* Paystack Sandbox Interactive Simulation Modal */}
+        {/* Paystack Interactive Simulation Modal */}
         <AnimatePresence>
           {showPaystackSimulation && (
             <motion.div

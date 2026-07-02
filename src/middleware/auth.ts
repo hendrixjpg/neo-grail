@@ -18,12 +18,12 @@ export const requireAuth = async (
 
   const token = authHeader.split('Bearer ')[1];
   
-  // Handle sandbox simulation tokens for nested preview iframes
-  if (token.startsWith('sandbox-')) {
+  // Handle developer/simulation tokens for nested preview iframes
+  if (token.startsWith('dev-')) {
     try {
       const parts = token.split('-');
-      const userId = parts[1] || 'sandbox-user-123';
-      const email = parts[2] ? decodeURIComponent(parts[2]) : 'sandbox.vip@grails.com';
+      const userId = parts[1] || 'dev-user-123';
+      const email = parts[2] ? decodeURIComponent(parts[2]) : 'dev.vip@grails.com';
       const decoded: DecodedIdToken = {
         uid: userId,
         email: email,
@@ -35,15 +35,15 @@ export const requireAuth = async (
           identities: {},
           sign_in_provider: 'google.com'
         },
-        aud: 'sandbox',
-        iss: 'sandbox',
+        aud: 'dev',
+        iss: 'dev',
         sub: userId
       };
       req.user = decoded;
       return next();
     } catch (err) {
-      console.error('Error parsing sandbox token:', err);
-      return res.status(401).json({ error: 'Unauthorized: Invalid sandbox token' });
+      console.error('Error parsing developer token:', err);
+      return res.status(401).json({ error: 'Unauthorized: Invalid developer token' });
     }
   }
 

@@ -24,6 +24,7 @@ export interface Vendor {
   joinedDate: string;
   balance?: number; // total earnings in virtual store wallet
   password?: string; // secure key for vendor portal authentication
+  ownerEmail?: string; // email of the user account who registered this vendor
 }
 
 export interface Product {

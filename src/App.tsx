@@ -124,15 +124,11 @@ export default function App() {
     return localStorage.getItem('neo_grail_mock_token');
   });
 
-  // Email/Phone authentication states
-  const [authTab, setAuthTab] = useState<'email' | 'phone'>('email');
+  // Email authentication states
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
-  const [phoneInput, setPhoneInput] = useState('');
   const [displayNameInput, setDisplayNameInput] = useState('');
-  const [phoneStep, setPhoneStep] = useState<'input' | 'verify'>('input');
-  const [verificationCodeInput, setVerificationCodeInput] = useState('');
   const [authError, setAuthError] = useState('');
 
   const getAuthHeaders = async () => {
@@ -234,7 +230,7 @@ export default function App() {
             setOrders(ordersData);
           }
         } catch (err) {
-          console.error("Error restoring simulated sandbox user:", err);
+          console.error("Error restoring simulated developer user:", err);
           setAuthLoading(false);
         }
       } else {
@@ -248,6 +244,25 @@ export default function App() {
     });
 
     return () => unsubscribe();
+  }, []);
+
+  // Automatic purge of pre-seeded vendors and products on load
+  useEffect(() => {
+    const seededIds = ["neo-grail", "void-labs", "apex-archive", "sensei-couture"];
+    setVendors(prev => {
+      const cleaned = prev.filter(v => !seededIds.includes(v.id));
+      if (cleaned.length !== prev.length) {
+        localStorage.setItem('neo_grail_vendors', JSON.stringify(cleaned));
+      }
+      return cleaned;
+    });
+    setProducts(prev => {
+      const cleaned = prev.filter(p => !p.vendorId || !seededIds.includes(p.vendorId));
+      if (cleaned.length !== prev.length) {
+        localStorage.setItem('neo_grail_products', JSON.stringify(cleaned));
+      }
+      return cleaned;
+    });
   }, []);
 
   // Order status tracker modal states
@@ -312,17 +327,17 @@ export default function App() {
         err.message?.includes('Pending promise was never set');
         
       if (isIframeConstraint) {
-        let confirmSandbox = true;
+        let confirmDeveloper = true;
         try {
-          confirmSandbox = confirm(
+          confirmDeveloper = confirm(
             "Secure Google Sign-In popups are blocked by your browser's security policies inside the nested preview iframe.\n\n" +
-            "Would you like to bypass using our high-contrast Developer Sandbox profile instead? This lets you fully test payments and synchronization with the relational database."
+            "Would you like to bypass using our high-contrast Developer profile instead? This lets you fully test payments and synchronization with the relational database."
           );
         } catch (e) {
-          console.warn("Native confirm blocked in iframe, auto-bypassing to Sandbox Mode.", e);
+          console.warn("Native confirm blocked in iframe, auto-bypassing to Developer Mode.", e);
         }
-        if (confirmSandbox) {
-          await handleSandboxLogin();
+        if (confirmDeveloper) {
+          await handleDeveloperLogin();
         }
       } else {
         try {
@@ -336,78 +351,40 @@ export default function App() {
     }
   };
 
-  const handleSandboxLogin = async () => {
-    const sandboxUid = `sandbox-vip-${Math.floor(100000 + Math.random() * 900000)}`;
-    let sandboxEmail: string | null = "alex.rivera@techmail.com";
+  const handleDeveloperLogin = async () => {
+    let devEmail: string | null = "alex.rivera@techmail.com";
     try {
-      sandboxEmail = prompt("Enter an email for your sandbox VIP account:", "alex.rivera@techmail.com");
+      devEmail = prompt("Enter an email for your Developer VIP account:", "alex.rivera@techmail.com");
     } catch (e) {
       console.warn("Native prompt blocked in iframe, using default email.", e);
     }
-    if (!sandboxEmail) return;
-
-    const sandboxUser = {
-      uid: sandboxUid,
-      email: sandboxEmail,
-      displayName: sandboxEmail.split('@')[0].toUpperCase(),
-      emailVerified: true,
-      photoURL: null,
-      isAnonymous: false,
-    };
-
-    const token = `sandbox-${sandboxUid}-${encodeURIComponent(sandboxEmail)}`;
-    localStorage.setItem('neo_grail_mock_token', token);
-    localStorage.setItem('neo_grail_mock_user', JSON.stringify(sandboxUser));
-    
-    setMockToken(token);
-    setUser(sandboxUser);
-    setAuthLoading(true);
-
-    try {
-      const res = await fetch('/api/users/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      if (res.ok) {
-        const headers = { 'Authorization': `Bearer ${token}` };
-        const paymentsRes = await fetch('/api/payments', { headers });
-        if (paymentsRes.ok) {
-          const paymentsData = await paymentsRes.json();
-          setSavedPaymentMethods(paymentsData);
-        }
-        const ordersRes = await fetch('/api/orders', { headers });
-        if (ordersRes.ok) {
-          const ordersData = await ordersRes.json();
-          setOrders(ordersData);
-        }
-      }
-    } catch (err) {
-      console.error("Error syncing sandbox user:", err);
-    } finally {
-      setAuthLoading(false);
-    }
+    if (!devEmail) return;
+    await createDeveloperUser(devEmail, devEmail.split('@')[0]);
   };
 
-  const createSandboxUser = async (email: string, displayName: string) => {
-    const sandboxUid = `sandbox-vip-${Math.floor(100000 + Math.random() * 900000)}`;
-    const sandboxUser = {
-      uid: sandboxUid,
-      email: email,
+  const createDeveloperUser = async (email: string, displayName: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    let hash = 0;
+    for (let i = 0; i < cleanEmail.length; i++) {
+      hash = (hash << 5) - hash + cleanEmail.charCodeAt(i);
+      hash |= 0;
+    }
+    const devUid = `dev-vip-${Math.abs(hash)}`;
+    const devUser = {
+      uid: devUid,
+      email: cleanEmail,
       displayName: displayName.toUpperCase(),
       emailVerified: true,
       photoURL: null,
       isAnonymous: false,
     };
 
-    const token = `sandbox-${sandboxUid}-${encodeURIComponent(email)}`;
+    const token = `dev-${devUid}-${encodeURIComponent(cleanEmail)}`;
     localStorage.setItem('neo_grail_mock_token', token);
-    localStorage.setItem('neo_grail_mock_user', JSON.stringify(sandboxUser));
+    localStorage.setItem('neo_grail_mock_user', JSON.stringify(devUser));
     
     setMockToken(token);
-    setUser(sandboxUser);
+    setUser(devUser);
     setAuthLoading(true);
 
     try {
@@ -432,7 +409,7 @@ export default function App() {
         }
       }
     } catch (e) {
-      console.error("Error syncing sandbox user:", e);
+      console.error("Error syncing developer user:", e);
     } finally {
       setAuthLoading(false);
     }
@@ -441,7 +418,11 @@ export default function App() {
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
-    if (!emailInput || !passwordInput) {
+    const email = emailInput.trim().toLowerCase();
+    const password = passwordInput;
+    const displayName = displayNameInput ? displayNameInput.trim() : email.split('@')[0];
+
+    if (!email || !password) {
       setAuthError('Please enter both email and password.');
       return;
     }
@@ -454,26 +435,66 @@ export default function App() {
       setAuthLoading(true);
       if (authMode === 'signup') {
         try {
-          const credential = await createUserWithEmailAndPassword(auth, emailInput, passwordInput);
-          if (displayNameInput) {
-            await updateProfile(credential.user, { displayName: displayNameInput });
+          const credential = await createUserWithEmailAndPassword(auth, email, password);
+          if (displayName) {
+            await updateProfile(credential.user, { displayName });
           }
-          // Clear inputs
           setEmailInput('');
           setPasswordInput('');
           setDisplayNameInput('');
         } catch (firebaseErr: any) {
-          console.warn("Real Firebase signup failed, falling back to Sandbox Auth:", firebaseErr);
-          await createSandboxUser(emailInput, displayNameInput || emailInput.split('@')[0]);
+          console.warn("Real Firebase signup failed, falling back to Local Auth:", firebaseErr);
+          
+          const accountsKey = 'neo_grail_mock_accounts';
+          const accountsRaw = localStorage.getItem(accountsKey);
+          const accounts = accountsRaw ? JSON.parse(accountsRaw) : [];
+          const exists = accounts.find((a: any) => a.email === email);
+          if (exists) {
+            setAuthError('An account with this email already exists.');
+            return;
+          }
+
+          let hash = 0;
+          for (let i = 0; i < email.length; i++) {
+            hash = (hash << 5) - hash + email.charCodeAt(i);
+            hash |= 0;
+          }
+          const uid = `dev-vip-${Math.abs(hash)}`;
+
+          accounts.push({ email, displayName, passwordHash: password, uid });
+          localStorage.setItem(accountsKey, JSON.stringify(accounts));
+
+          await createDeveloperUser(email, displayName);
+          setEmailInput('');
+          setPasswordInput('');
+          setDisplayNameInput('');
         }
       } else {
         try {
-          await signInWithEmailAndPassword(auth, emailInput, passwordInput);
+          await signInWithEmailAndPassword(auth, email, password);
           setEmailInput('');
           setPasswordInput('');
         } catch (firebaseErr: any) {
-          console.warn("Real Firebase login failed, falling back to Sandbox Auth:", firebaseErr);
-          await createSandboxUser(emailInput, emailInput.split('@')[0]);
+          console.warn("Real Firebase login failed, falling back to Local Auth:", firebaseErr);
+          
+          const accountsKey = 'neo_grail_mock_accounts';
+          const accountsRaw = localStorage.getItem(accountsKey);
+          const accounts = accountsRaw ? JSON.parse(accountsRaw) : [];
+          const account = accounts.find((a: any) => a.email === email);
+          
+          if (!account) {
+            setAuthError('Account not found. Please sign up first.');
+            return;
+          }
+
+          if (account.passwordHash !== password) {
+            setAuthError('Incorrect password. Please try again.');
+            return;
+          }
+
+          await createDeveloperUser(email, account.displayName);
+          setEmailInput('');
+          setPasswordInput('');
         }
       }
     } catch (err: any) {
@@ -483,46 +504,6 @@ export default function App() {
     }
   };
 
-  const handlePhoneAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    if (!phoneInput) {
-      setAuthError('Please enter a valid phone number.');
-      return;
-    }
-
-    setAuthLoading(true);
-    // Real SMS requires RecaptchaVerifier and real domain, inside the iframe we simulate SMS code entry
-    setTimeout(() => {
-      setPhoneStep('verify');
-      setAuthLoading(false);
-    }, 800);
-  };
-
-  const handlePhoneVerifySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    if (!verificationCodeInput) {
-      setAuthError('Please enter the 6-digit verification code.');
-      return;
-    }
-
-    if (verificationCodeInput !== '123456') {
-      setAuthError('Invalid code. For simulation, please enter 123456.');
-      return;
-    }
-
-    setAuthLoading(true);
-    const phoneEmail = `${phoneInput.replace(/[^0-9]/g, '')}@phone.grail.com`;
-    const displayName = `PHONE USER (${phoneInput})`;
-    await createSandboxUser(phoneEmail, displayName);
-    
-    // Reset steps
-    setPhoneInput('');
-    setPhoneStep('input');
-    setVerificationCodeInput('');
-  };
-
   const handleSignOut = async () => {
     try {
       setAuthLoading(true);
@@ -530,8 +511,17 @@ export default function App() {
       setMockToken(null);
       localStorage.removeItem('neo_grail_mock_token');
       localStorage.removeItem('neo_grail_mock_user');
+      localStorage.removeItem('neo_grail_saved_payments');
+      localStorage.removeItem('neo_grail_orders');
+      localStorage.removeItem('neo_grail_cart');
+      localStorage.removeItem('neo_grail_wishlist');
+      localStorage.removeItem('neo_grail_active_vendor_id');
       setUser(null);
       setSavedPaymentMethods([]);
+      setOrders([]);
+      setCart([]);
+      setWishlist([]);
+      setCurrentVendor(null);
     } catch (err) {
       console.error("Error signing out:", err);
     } finally {
@@ -658,7 +648,8 @@ export default function App() {
       ...newVendorData,
       rating: 5.0,
       joinedDate: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-      balance: 150 // Sign-up bonus balance
+      balance: 150, // Sign-up bonus balance
+      ownerEmail: user?.email || undefined
     };
     setVendors(prev => {
       const next = [...prev, newVendor];
@@ -798,7 +789,7 @@ export default function App() {
   };
 
   // --- Cart & Wishlist functions ---
-  const handleAddToCart = (product: Product, size: string, color: ColorOption) => {
+  const handleAddToCart = (product: Product, size: string, color: ColorOption, quantity: number = 1) => {
     setCart((prev) => {
       // Check if duplicate item exists
       const existingIndex = prev.findIndex(
@@ -810,11 +801,11 @@ export default function App() {
 
       if (existingIndex > -1) {
         const nextCart = [...prev];
-        nextCart[existingIndex].quantity += 1;
+        nextCart[existingIndex].quantity += quantity;
         return nextCart;
       }
 
-      return [...prev, { product, selectedSize: size, selectedColor: color, quantity: 1 }];
+      return [...prev, { product, selectedSize: size, selectedColor: color, quantity }];
     });
   };
 
@@ -1081,7 +1072,7 @@ export default function App() {
   }
 
   return (
-    <div className="bg-black text-white min-h-screen font-sans selection:bg-emerald-400 selection:text-black">
+    <div className="bg-white text-black min-h-screen font-sans selection:bg-black selection:text-white">
       <Helmet>
         <title>{seoTitle}</title>
         <meta name="description" content={seoDescription} />
@@ -1122,6 +1113,11 @@ export default function App() {
             product={activeProduct}
             onBack={() => setActiveProduct(null)}
             onAddToCart={handleAddToCart}
+            onBuyNow={(prod, size, col, qty = 1) => {
+              handleAddToCart(prod, size, col, qty);
+              setActiveProduct(null);
+              setView('cart-checkout');
+            }}
             onToggleWishlist={handleToggleWishlist}
             isWishlisted={wishlist.some((item) => item.product.id === activeProduct.id)}
             onProductClick={(p) => setActiveProduct(p)}
@@ -1154,12 +1150,6 @@ export default function App() {
                       >
                         Register as Designer
                       </button>
-                      <button
-                        onClick={handleSeedDemoData}
-                        className="w-full sm:w-auto px-6 py-3.5 bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white font-sans text-xs uppercase font-bold tracking-widest rounded-xl hover:bg-zinc-800 transition"
-                      >
-                        Seed Demo Sandbox
-                      </button>
                     </div>
                   </section>
                 ) : (
@@ -1168,7 +1158,7 @@ export default function App() {
                     <section className="py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" id="featured-collections">
                   <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
                     <div>
-                      <h2 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight text-white leading-none">
+                      <h2 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight text-black leading-none">
                         ARCHIVE COLLECTIONS
                       </h2>
                       <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest mt-2">
@@ -1177,9 +1167,9 @@ export default function App() {
                     </div>
                     <button
                       onClick={() => setView('shop')}
-                      className="group inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-emerald-400 hover:text-white transition mt-4 md:mt-0"
+                      className="group inline-flex items-center gap-2 text-xs font-sans uppercase tracking-wider text-black font-extrabold hover:text-zinc-600 transition mt-4 md:mt-0"
                     >
-                      EXPLORE ALL FILES
+                      EXPLORE ALL COLLECTIONS
                       <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                     </button>
                   </div>
@@ -1192,7 +1182,7 @@ export default function App() {
                         setSelectedCategory('Outerwear');
                         setView('shop');
                       }}
-                      className="group relative h-96 rounded-3xl overflow-hidden cursor-pointer border border-zinc-900 hover:border-zinc-700 transition duration-500"
+                      className="group relative h-96 rounded-none overflow-hidden cursor-pointer border border-zinc-100 hover:border-zinc-300 transition duration-500"
                       id="collection-cyber-minimalist"
                     >
                       <img
@@ -1204,14 +1194,14 @@ export default function App() {
                       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
                       <div className="absolute bottom-8 left-8 right-8 flex justify-between items-end">
                         <div>
-                          <span className="text-[10px] font-mono tracking-widest text-emerald-400 uppercase font-black block mb-1">
+                          <span className="text-[10px] font-mono tracking-widest text-zinc-300 uppercase font-bold block mb-1">
                             COUTURE DROP 01
                           </span>
                           <h3 className="text-xl sm:text-2xl font-sans font-black text-white uppercase">
                             CYBER MINIMALIST
                           </h3>
                         </div>
-                        <span className="h-10 w-10 rounded-full bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white group-hover:bg-emerald-400 group-hover:text-black transition">
+                        <span className="h-10 w-10 rounded-full bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white group-hover:bg-black group-hover:text-white transition">
                           →
                         </span>
                       </div>
@@ -1223,7 +1213,7 @@ export default function App() {
                         setSelectedCategory('Outerwear');
                         setView('shop');
                       }}
-                      className="group relative h-96 rounded-3xl overflow-hidden cursor-pointer border border-zinc-900 hover:border-zinc-700 transition duration-500"
+                      className="group relative h-96 rounded-none overflow-hidden cursor-pointer border border-zinc-100 hover:border-zinc-300 transition duration-500"
                       id="collection-heavyweight-streetwear"
                     >
                       <img
@@ -1235,14 +1225,14 @@ export default function App() {
                       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
                       <div className="absolute bottom-8 left-8 right-8 flex justify-between items-end">
                         <div>
-                          <span className="text-[10px] font-mono tracking-widest text-emerald-400 uppercase font-black block mb-1">
+                          <span className="text-[10px] font-mono tracking-widest text-zinc-300 uppercase font-bold block mb-1">
                             COUTURE DROP 02
                           </span>
                           <h3 className="text-xl sm:text-2xl font-sans font-black text-white uppercase">
                             HEAVYWEIGHT ESSENTIALS
                           </h3>
                         </div>
-                        <span className="h-10 w-10 rounded-full bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white group-hover:bg-emerald-400 group-hover:text-black transition">
+                        <span className="h-10 w-10 rounded-full bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white group-hover:bg-black group-hover:text-white transition">
                           →
                         </span>
                       </div>
@@ -1252,10 +1242,10 @@ export default function App() {
                 </section>
 
                 {/* Trending products grid */}
-                <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 bg-black" id="trending-products">
+                <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 bg-white" id="trending-products">
                   <div className="mb-10 text-center">
-                    <h2 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight text-white leading-none">
-                      TRENDING VAULT
+                    <h2 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight text-black leading-none">
+                      TRENDING STYLES
                     </h2>
                     <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest mt-2">
                       High-demand archives voted by our streetwear catalog.
@@ -1277,9 +1267,9 @@ export default function App() {
                 </section>
 
                 {/* New Arrivals Grid */}
-                <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-zinc-900" id="new-arrivals">
+                <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-zinc-100" id="new-arrivals">
                   <div className="mb-10 text-center">
-                    <h2 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight text-white leading-none">
+                    <h2 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight text-black leading-none">
                       FRESH ARRIVALS
                     </h2>
                     <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest mt-2">
@@ -1302,9 +1292,9 @@ export default function App() {
                 </section>
 
                 {/* Best Sellers Grid */}
-                <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-zinc-900" id="best-sellers">
+                <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-zinc-100" id="best-sellers">
                   <div className="mb-10 text-center">
-                    <h2 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight text-white leading-none">
+                    <h2 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight text-black leading-none">
                       BEST SELLERS
                     </h2>
                     <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest mt-2">
@@ -1327,15 +1317,15 @@ export default function App() {
                 </section>
 
                 {/* Lookbook Video / Visual Aesthetic block */}
-                <section className="py-20 bg-zinc-950 border-t border-zinc-900 text-center" id="aesthetic-callout">
+                <section className="py-20 bg-zinc-50 border-t border-zinc-100 text-center" id="aesthetic-callout">
                   <div className="max-w-3xl mx-auto px-4">
-                    <span className="text-[10px] font-mono tracking-widest uppercase text-emerald-400 block mb-4">
-                      AUTHENTICITY & DESIGN
+                    <span className="text-[10px] font-mono tracking-widest uppercase text-black font-extrabold block mb-4">
+                      JUST WEAR IT.
                     </span>
-                    <blockquote className="text-xl sm:text-3xl font-sans italic tracking-wide text-zinc-200 mb-8">
+                    <blockquote className="text-xl sm:text-3xl font-sans italic tracking-wide text-zinc-800 mb-8 font-black">
                       "Fashion is not about conformity. Streetwear is an armor, a declaration of belonging to an unyielding collective that shapes tomorrow."
                     </blockquote>
-                    <p className="text-zinc-500 font-sans text-xs">
+                    <p className="text-zinc-500 font-sans text-xs uppercase tracking-wider font-semibold">
                       — Team NEO.GRAIL Studio Labs, New York
                     </p>
                   </div>
@@ -1354,39 +1344,39 @@ export default function App() {
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10" id="shop-view">
                 
                 {/* Search query tag helper */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-zinc-900 pb-6 mb-8 gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-zinc-100 pb-6 mb-8 gap-4">
                   <div>
                     <h1 className="text-2xl sm:text-4xl font-sans font-black uppercase tracking-tight">
                       ALL GRAILS VAULT
                     </h1>
-                    <p className="text-xs font-mono text-zinc-500 uppercase tracking-widest mt-1">
-                      {filteredProducts.length} items decrypted
+                    <p className="text-xs font-sans text-zinc-400 uppercase tracking-wider font-extrabold mt-1">
+                      {filteredProducts.length} items available
                     </p>
                   </div>
 
                   {/* Active filters summary */}
                   <div className="flex flex-wrap items-center gap-2 text-xs font-sans">
                     {selectedCategory !== 'All' && (
-                      <span className="px-3 py-1 bg-zinc-900 rounded-full border border-zinc-800 text-zinc-300">
-                        Cat: <span className="text-white font-bold">{selectedCategory}</span>
+                      <span className="px-3.5 py-1.5 bg-zinc-100 rounded-full border border-zinc-200 text-zinc-700 font-semibold">
+                        Cat: <span className="text-black font-extrabold">{selectedCategory}</span>
                       </span>
                     )}
                     {selectedSize !== 'All' && (
-                      <span className="px-3 py-1 bg-zinc-900 rounded-full border border-zinc-800 text-zinc-300">
-                        Size: <span className="text-white font-bold">{selectedSize}</span>
+                      <span className="px-3.5 py-1.5 bg-zinc-100 rounded-full border border-zinc-200 text-zinc-700 font-semibold">
+                        Size: <span className="text-black font-extrabold">{selectedSize}</span>
                       </span>
                     )}
                     {selectedColor !== 'All' && (
-                      <span className="px-3 py-1 bg-zinc-900 rounded-full border border-zinc-800 text-zinc-300">
-                        Color: <span className="text-white font-bold">{selectedColor}</span>
+                      <span className="px-3.5 py-1.5 bg-zinc-100 rounded-full border border-zinc-200 text-zinc-700 font-semibold">
+                        Color: <span className="text-black font-extrabold">{selectedColor}</span>
                       </span>
                     )}
                     {(selectedCategory !== 'All' || selectedSize !== 'All' || selectedColor !== 'All') && (
                       <button
                         onClick={handleClearFilters}
-                        className="text-xs font-mono text-emerald-400 hover:text-white transition uppercase tracking-wider"
+                        className="text-xs font-sans text-zinc-500 hover:text-black transition uppercase tracking-wider font-extrabold ml-1"
                       >
-                        [Clear]
+                        [Clear All]
                       </button>
                     )}
                   </div>
@@ -1412,15 +1402,15 @@ export default function App() {
                   {/* Product items grid column (lg: 9 cols) */}
                   <div className="lg:col-span-9">
                     {filteredProducts.length === 0 ? (
-                      <div className="text-center py-24 bg-zinc-950/40 border border-zinc-900 rounded-3xl" id="no-products-view">
-                        <ShoppingBag className="w-12 h-12 text-zinc-700 mx-auto mb-4" />
-                        <h3 className="text-base font-sans font-bold uppercase text-white mb-2">No Grails Decoded</h3>
-                        <p className="text-xs font-sans text-zinc-500 max-w-sm mx-auto">No products fit your precise filter setup. Modify your tags or click reset.</p>
+                      <div className="text-center py-24 bg-zinc-50 border border-zinc-100 rounded-3xl" id="no-products-view">
+                        <ShoppingBag className="w-12 h-12 text-zinc-300 mx-auto mb-4" />
+                        <h3 className="text-base font-sans font-black uppercase text-black mb-2">No Items Found</h3>
+                        <p className="text-xs font-sans text-zinc-400 max-w-sm mx-auto leading-relaxed">No products match your exact filtering choices. Adjust your filters or click reset to view the entire vault.</p>
                         <button
                           onClick={handleClearFilters}
-                          className="mt-6 px-5 py-2.5 bg-white text-black font-mono text-xs uppercase font-bold rounded-xl hover:bg-emerald-400 transition"
+                          className="mt-6 px-6 py-3 bg-black text-white font-sans text-[10px] font-bold uppercase tracking-widest rounded-full hover:bg-zinc-800 transition-colors"
                         >
-                          Clear Filters
+                          Reset Filters
                         </button>
                       </div>
                     ) : (
@@ -1479,6 +1469,7 @@ export default function App() {
                 setView={setView}
                 onDeleteVendor={handleDeleteVendor}
                 onPurgeAllVendors={handlePurgeAllData}
+                user={user}
               />
             )}
           </>
@@ -1752,46 +1743,13 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="p-5 bg-zinc-900/40 border border-zinc-900 rounded-2xl space-y-4">
-                    {/* Header with Title & Tabs */}
-                    <div className="space-y-3">
+                    {/* Header with Title */}
+                    <div className="space-y-2">
                       <div className="flex justify-between items-center">
                         <h3 className="font-sans font-black text-xs text-white uppercase tracking-wider">SECURE CLIENT VAULT</h3>
                         <span className="text-[8px] font-mono bg-zinc-800 border border-zinc-700 text-zinc-400 px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">AES-256</span>
                       </div>
-                      
-                      {/* Segmented control tabs */}
-                      <div className="flex bg-zinc-950 p-1 rounded-lg border border-zinc-900">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAuthTab('email');
-                            setAuthError('');
-                          }}
-                          className={`flex-1 py-1.5 rounded-md text-[9px] font-mono font-bold uppercase tracking-widest flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                            authTab === 'email'
-                              ? 'bg-zinc-900 text-emerald-400 shadow-sm border border-zinc-800'
-                              : 'text-zinc-500 hover:text-zinc-350'
-                          }`}
-                        >
-                          <Mail className="w-3 h-3" />
-                          Email Auth
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAuthTab('phone');
-                            setAuthError('');
-                          }}
-                          className={`flex-1 py-1.5 rounded-md text-[9px] font-mono font-bold uppercase tracking-widest flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                            authTab === 'phone'
-                              ? 'bg-zinc-900 text-emerald-400 shadow-sm border border-zinc-800'
-                              : 'text-zinc-500 hover:text-zinc-350'
-                          }`}
-                        >
-                          <Phone className="w-3 h-3" />
-                          Phone Auth
-                        </button>
-                      </div>
+                      <p className="text-[10px] font-mono text-zinc-500 uppercase tracking-tight">Email verification portal for street vip profiles.</p>
                     </div>
 
                     {/* Authentication Error Banner */}
@@ -1806,148 +1764,69 @@ export default function App() {
                     )}
 
                     {/* Email Authentication form */}
-                    {authTab === 'email' && (
-                      <form onSubmit={handleEmailAuth} className="space-y-3">
-                        {authMode === 'signup' && (
-                          <div className="space-y-1">
-                            <label className="block text-[8px] font-mono text-zinc-500 uppercase tracking-widest">Full Name</label>
-                            <input
-                              type="text"
-                              value={displayNameInput}
-                              onChange={(e) => setDisplayNameInput(e.target.value)}
-                              placeholder="ALEX RIVERA"
-                              className="w-full px-3 py-2 bg-zinc-950 border border-zinc-900 focus:border-emerald-400 rounded-lg text-xs font-sans text-white uppercase placeholder-zinc-700 outline-none transition"
-                            />
-                          </div>
-                        )}
+                    <form onSubmit={handleEmailAuth} className="space-y-3">
+                      {authMode === 'signup' && (
                         <div className="space-y-1">
-                          <label className="block text-[8px] font-mono text-zinc-500 uppercase tracking-widest">Email Address</label>
+                          <label className="block text-[8px] font-mono text-zinc-500 uppercase tracking-widest">Full Name</label>
                           <input
-                            type="email"
-                            value={emailInput}
-                            onChange={(e) => setEmailInput(e.target.value)}
-                            placeholder="alex@techmail.com"
-                            className="w-full px-3 py-2 bg-zinc-950 border border-zinc-900 focus:border-emerald-400 rounded-lg text-xs font-sans text-white placeholder-zinc-700 outline-none transition"
+                            type="text"
+                            value={displayNameInput}
+                            onChange={(e) => setDisplayNameInput(e.target.value)}
+                            placeholder="ALEX RIVERA"
+                            className="w-full px-3 py-2 bg-zinc-950 border border-zinc-900 focus:border-emerald-400 rounded-lg text-xs font-sans text-white uppercase placeholder-zinc-700 outline-none transition"
                           />
                         </div>
-                        <div className="space-y-1">
-                          <label className="block text-[8px] font-mono text-zinc-500 uppercase tracking-widest">Password</label>
-                          <input
-                            type="password"
-                            value={passwordInput}
-                            onChange={(e) => setPasswordInput(e.target.value)}
-                            placeholder="••••••••"
-                            className="w-full px-3 py-2 bg-zinc-950 border border-zinc-900 focus:border-emerald-400 rounded-lg text-xs font-sans text-white placeholder-zinc-700 outline-none transition"
-                          />
-                        </div>
-
-                        <button
-                          type="submit"
-                          disabled={authLoading}
-                          className="w-full py-2 bg-emerald-400 hover:bg-emerald-300 disabled:bg-emerald-500/50 text-black font-sans text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5"
-                        >
-                          {authLoading ? (
-                            <span className="w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
-                          ) : authMode === 'signup' ? (
-                            'CREATE EMAIL ACCOUNT'
-                          ) : (
-                            'SIGN IN WITH EMAIL'
-                          )}
-                        </button>
-
-                        <div className="text-center pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAuthMode(authMode === 'signin' ? 'signup' : 'signin');
-                              setAuthError('');
-                            }}
-                            className="text-[9px] font-mono uppercase text-zinc-500 hover:text-emerald-400 transition font-bold cursor-pointer"
-                          >
-                            {authMode === 'signin'
-                              ? "Don't have an account? Sign Up"
-                              : "Already have an account? Sign In"}
-                          </button>
-                        </div>
-                      </form>
-                    )}
-
-                    {/* Phone Authentication form */}
-                    {authTab === 'phone' && (
-                      <div className="space-y-3">
-                        {phoneStep === 'input' ? (
-                          <form onSubmit={handlePhoneAuthSubmit} className="space-y-3">
-                            <div className="space-y-1">
-                              <label className="block text-[8px] font-mono text-zinc-500 uppercase tracking-widest">Mobile Phone Number</label>
-                              <input
-                                type="tel"
-                                value={phoneInput}
-                                onChange={(e) => setPhoneInput(e.target.value)}
-                                placeholder="+1 (555) 019-9922"
-                                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-900 focus:border-emerald-400 rounded-lg text-xs font-sans text-white placeholder-zinc-700 outline-none transition"
-                              />
-                            </div>
-
-                            <button
-                              type="submit"
-                              disabled={authLoading}
-                              className="w-full py-2 bg-emerald-400 hover:bg-emerald-300 disabled:bg-emerald-500/50 text-black font-sans text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5"
-                            >
-                              {authLoading ? (
-                                <span className="w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
-                              ) : (
-                                'SEND VERIFICATION SMS'
-                              )}
-                            </button>
-                          </form>
-                        ) : (
-                          <form onSubmit={handlePhoneVerifySubmit} className="space-y-3">
-                            <div className="bg-emerald-500/5 border border-emerald-500/20 p-2.5 rounded-lg text-center">
-                              <span className="block text-[9px] font-mono text-emerald-400 uppercase font-bold tracking-wider mb-1">🔐 SIMULATED SMS SENT</span>
-                              <span className="block text-[8px] font-mono text-zinc-500 uppercase leading-normal">
-                                Standard SMS gateway is simulated inside sandbox preview. Enter code <strong className="text-emerald-400">123456</strong> below to authorize.
-                              </span>
-                            </div>
-
-                            <div className="space-y-1">
-                              <label className="block text-[8px] font-mono text-zinc-500 uppercase tracking-widest">6-Digit SMS Code</label>
-                              <input
-                                type="text"
-                                maxLength={6}
-                                value={verificationCodeInput}
-                                onChange={(e) => setVerificationCodeInput(e.target.value)}
-                                placeholder="123456"
-                                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-900 focus:border-emerald-400 rounded-lg text-xs font-mono text-center text-white placeholder-zinc-700 outline-none tracking-widest transition"
-                              />
-                            </div>
-
-                            <button
-                              type="submit"
-                              disabled={authLoading}
-                              className="w-full py-2 bg-emerald-400 hover:bg-emerald-300 disabled:bg-emerald-500/50 text-black font-sans text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5"
-                            >
-                              {authLoading ? (
-                                <span className="w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
-                              ) : (
-                                'CONFIRM CODE & LOG IN'
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPhoneStep('input');
-                                setAuthError('');
-                              }}
-                              className="w-full py-1.5 text-zinc-500 hover:text-white transition-colors flex items-center justify-center gap-1 text-[8px] font-mono uppercase font-black cursor-pointer"
-                            >
-                              <ChevronLeft className="w-3 h-3" />
-                              Back to phone input
-                            </button>
-                          </form>
-                        )}
+                      )}
+                      <div className="space-y-1">
+                        <label className="block text-[8px] font-mono text-zinc-500 uppercase tracking-widest">Email Address</label>
+                        <input
+                          type="email"
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          placeholder="alex@techmail.com"
+                          className="w-full px-3 py-2 bg-zinc-950 border border-zinc-900 focus:border-emerald-400 rounded-lg text-xs font-sans text-white placeholder-zinc-700 outline-none transition"
+                        />
                       </div>
-                    )}
+                      <div className="space-y-1">
+                        <label className="block text-[8px] font-mono text-zinc-500 uppercase tracking-widest">Password</label>
+                        <input
+                          type="password"
+                          value={passwordInput}
+                          onChange={(e) => setPasswordInput(e.target.value)}
+                          placeholder="••••••••"
+                          className="w-full px-3 py-2 bg-zinc-950 border border-zinc-900 focus:border-emerald-400 rounded-lg text-xs font-sans text-white placeholder-zinc-700 outline-none transition"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={authLoading}
+                        className="w-full py-2 bg-emerald-400 hover:bg-emerald-300 disabled:bg-emerald-500/50 text-black font-sans text-[10px] uppercase font-black tracking-widest rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        {authLoading ? (
+                          <span className="w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
+                        ) : authMode === 'signup' ? (
+                          'CREATE EMAIL ACCOUNT'
+                        ) : (
+                          'SIGN IN WITH EMAIL'
+                        )}
+                      </button>
+
+                      <div className="text-center pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode(authMode === 'signin' ? 'signup' : 'signin');
+                            setAuthError('');
+                          }}
+                          className="text-[9px] font-mono uppercase text-zinc-500 hover:text-emerald-400 transition font-bold cursor-pointer"
+                        >
+                          {authMode === 'signin'
+                            ? "Don't have an account? Sign Up"
+                            : "Already have an account? Sign In"}
+                        </button>
+                      </div>
+                    </form>
 
                     {/* Horizontal Divider */}
                     <div className="relative flex py-1 items-center">
@@ -1968,11 +1847,11 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        onClick={handleSandboxLogin}
+                        onClick={handleDeveloperLogin}
                         className="w-full py-2 bg-zinc-900 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 text-zinc-400 hover:text-zinc-350 font-sans text-[9px] uppercase font-black tracking-widest rounded-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-1.5"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                        USE SANDBOX DEVELOPER PROFILE
+                        USE DEVELOPER PROFILE
                       </button>
                     </div>
                   </div>
@@ -1990,229 +1869,8 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Payment Vault section */}
-                <div className="space-y-3" id="drawer-payment-vault-section">
-                  <div className="flex justify-between items-center">
-                    <h4 className="text-xs font-sans font-bold uppercase tracking-widest text-zinc-400">Payment Vault</h4>
-                    <button
-                      onClick={() => setDrawerAddCardOpen(!drawerAddCardOpen)}
-                      className="text-[10px] font-mono text-emerald-400 hover:text-emerald-300 transition uppercase font-bold flex items-center gap-1"
-                      id="drawer-toggle-add-card-btn"
-                    >
-                      {drawerAddCardOpen ? '[Cancel]' : '[+ Add Card]'}
-                    </button>
-                  </div>
 
-                  {drawerAddCardOpen && (
-                    <motion.form
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      onSubmit={handleDrawerAddCardSubmit}
-                      className="p-4 bg-zinc-900 border border-zinc-800 rounded-xl space-y-3.5 text-left overflow-hidden"
-                      id="drawer-add-card-form"
-                    >
-                      <h5 className="text-[10px] font-sans font-black uppercase text-zinc-300 tracking-wider">Add Saved Card</h5>
-                      
-                      {addCardError && (
-                        <div className="text-[10px] font-mono text-rose-500 font-bold bg-rose-500/10 border border-rose-500/20 px-2.5 py-1.5 rounded">
-                          {addCardError}
-                        </div>
-                      )}
 
-                      <div className="space-y-1">
-                        <label className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500 font-bold">
-                          Card Number
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          maxLength={19}
-                          value={newCardNumber}
-                          onChange={(e) => {
-                            const val = e.target.value.replace(/\s?/g, '').replace(/(\d{4})/g, '$1 ').trim();
-                            setNewCardNumber(val);
-                          }}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-[11px] text-white focus:outline-none focus:border-emerald-400 font-mono"
-                          placeholder="4111  2222  3333  4444"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500 font-bold">
-                          Cardholder Name
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={newCardName}
-                          onChange={(e) => setNewCardName(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-[11px] text-white focus:outline-none focus:border-emerald-400 font-sans uppercase"
-                          placeholder="Noah Westwood"
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <label className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500 font-bold">
-                            Expiry (MM/YY)
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            maxLength={5}
-                            value={newExpiryDate}
-                            onChange={(e) => {
-                              let val = e.target.value;
-                              if (val.length === 2 && !val.includes('/')) {
-                                val += '/';
-                              }
-                              setNewExpiryDate(val);
-                            }}
-                            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-[11px] text-white focus:outline-none focus:border-emerald-400 font-mono"
-                            placeholder="12/29"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500 font-bold">
-                            CVV
-                          </label>
-                          <input
-                            type="password"
-                            required
-                            maxLength={4}
-                            value={newCvv}
-                            onChange={(e) => setNewCvv(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-[11px] text-white focus:outline-none focus:border-emerald-400 font-mono"
-                            placeholder="•••"
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        className="w-full py-2 bg-white hover:bg-emerald-400 text-black font-sans text-[10px] uppercase font-bold tracking-widest rounded-lg transition duration-200"
-                        id="drawer-add-card-submit-btn"
-                      >
-                        SAVE CARD
-                      </button>
-                    </motion.form>
-                  )}
-
-                  <div className="space-y-2">
-                    {savedPaymentMethods.length === 0 ? (
-                      <div className="p-4 border border-zinc-900 border-dashed rounded-xl text-center text-zinc-500 text-[10px] font-sans">
-                        No saved credit cards. Add one for quick checkout.
-                      </div>
-                    ) : (
-                      savedPaymentMethods.map((method) => {
-                        const isMasked = method.cardNumber.startsWith('•');
-                        const last4 = isMasked 
-                          ? method.cardNumber.replace(/\s/g, '').slice(-4)
-                          : method.cardNumber.replace(/\s/g, '').slice(-4);
-                        
-                        return (
-                          <div
-                            key={method.id}
-                            className={`p-4 rounded-xl border flex items-center justify-between transition ${
-                              method.isDefault 
-                                ? 'bg-zinc-900/60 border-emerald-500/40 shadow-sm shadow-emerald-500/5' 
-                                : 'bg-zinc-900/20 border-zinc-900 hover:border-zinc-800'
-                            }`}
-                            id={`drawer-saved-card-${method.id}`}
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <CreditCard className={`w-5 h-5 shrink-0 ${method.isDefault ? 'text-emerald-400' : 'text-zinc-500'}`} />
-                              <div className="min-w-0 text-left">
-                                <span className="block text-xs font-sans font-bold text-white uppercase tracking-wider">
-                                  •••• •••• •••• {last4}
-                                </span>
-                                <span className="block text-[9px] font-mono text-zinc-500 mt-0.5 uppercase truncate">
-                                  {method.cardName} &bull; {method.expiryDate}
-                                </span>
-                              </div>
-                            </div>
-                            
-                            <div className="flex items-center gap-2 shrink-0">
-                              {!method.isDefault && (
-                                <button
-                                  onClick={() => handleSetDefaultPaymentMethod(method.id)}
-                                  className="text-[9px] font-mono text-zinc-500 hover:text-emerald-400 transition uppercase font-bold"
-                                  title="Set as Default"
-                                >
-                                  [Set Default]
-                                </button>
-                              )}
-                              {method.isDefault && (
-                                <span className="text-[8px] font-mono px-1.5 py-0.5 bg-emerald-500/10 border border-emerald-500/20 rounded text-emerald-400 font-bold uppercase">
-                                  Default
-                                </span>
-                              )}
-                              <button
-                                onClick={() => handleRemovePaymentMethod(method.id)}
-                                className="p-1 text-zinc-500 hover:text-rose-400 transition"
-                                aria-label="Delete Card"
-                                id={`delete-card-${method.id}`}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-
-                {/* Past Order History simulation */}
-                <div className="space-y-3">
-                  <h4 className="text-xs font-sans font-bold uppercase tracking-widest text-zinc-400">Order Archives</h4>
-                  <div className="space-y-2.5">
-                    <div 
-                      onClick={() => {
-                        setAccountDrawerOpen(false);
-                        setTrackerOrderId('ORD-942851');
-                        setOrderTrackerOpen(true);
-                      }}
-                      className="p-4 bg-zinc-900/20 border border-zinc-900 hover:border-zinc-700 rounded-xl text-xs space-y-2 cursor-pointer transition text-left"
-                      id="vault-order-942851"
-                    >
-                      <div className="flex justify-between items-center text-[10px] font-mono">
-                        <span className="text-zinc-500">ORD-942851</span>
-                        <span className="text-emerald-400 font-bold flex items-center gap-1">
-                          SHIPPED <ArrowRight className="w-2.5 h-2.5" />
-                        </span>
-                      </div>
-                      <div className="font-sans font-bold text-zinc-300">NEO-UTILITY STRUCTURAL CARGO PANTS</div>
-                      <div className="flex justify-between text-[10px] font-mono text-zinc-500">
-                        <span>JUNE 14, 2026</span>
-                        <span className="text-white">GH₵135.00</span>
-                      </div>
-                    </div>
-                    
-                    <div 
-                      onClick={() => {
-                        setAccountDrawerOpen(false);
-                        setTrackerOrderId('ORD-724103');
-                        setOrderTrackerOpen(true);
-                      }}
-                      className="p-4 bg-zinc-900/20 border border-zinc-900 hover:border-zinc-700 rounded-xl text-xs space-y-2 cursor-pointer transition text-left"
-                      id="vault-order-724103"
-                    >
-                      <div className="flex justify-between items-center text-[10px] font-mono">
-                        <span className="text-zinc-500">ORD-724103</span>
-                        <span className="text-zinc-400 font-bold flex items-center gap-1">
-                          DELIVERED <ArrowRight className="w-2.5 h-2.5" />
-                        </span>
-                      </div>
-                      <div className="font-sans font-bold text-zinc-300">REFRACTIVE V.1 BIO-ACETATE SHADES</div>
-                      <div className="flex justify-between text-[10px] font-mono text-zinc-500">
-                        <span>MAY 02, 2026</span>
-                        <span className="text-white">GH₵85.00</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
 
                 {/* Secure Partner Link */}
                 <div className="pt-4 border-t border-zinc-900 space-y-3">
@@ -2230,7 +1888,7 @@ export default function App() {
 
                   <div className="pt-2 border-t border-zinc-900/50 space-y-2">
                     <span className="block text-[8px] font-mono uppercase tracking-widest text-zinc-500 font-bold text-center">
-                      Sandbox Database Console
+                      Developer Control Panel
                     </span>
                     <div className="grid grid-cols-2 gap-2">
                       <button
