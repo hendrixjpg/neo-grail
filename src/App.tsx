@@ -3,6 +3,7 @@ import { ShoppingBag, Heart, X, Trash2, User, Sparkles, Plus, Minus, ArrowRight,
 import { motion, AnimatePresence } from 'motion/react';
 import { Helmet } from 'react-helmet-async';
 import { auth, googleAuthProvider } from './lib/firebase.ts';
+import { Analytics } from '@vercel/analytics/react';
 import { signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
 
 // Core imports
@@ -1933,6 +1934,7 @@ export default function App() {
         orders={orders}
         prefilledOrderId={trackerOrderId}
       />
+      <Analytics />
 
     </div>
   );
